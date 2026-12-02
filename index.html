@@ -105,6 +105,11 @@ html, body { overflow-x: clip; margin: 0; }
 #monR { left: 65.625%; top: 32.2%; width: 25%; height: 27.8%; transform: rotateY(-16deg); transform-origin: left center; }
 #monL:hover, #monR:hover, #monL:focus-visible, #monR:focus-visible { transform: rotateY(0deg) scale(1.03); }
 #monC:hover, #monC:focus-visible { transform: scale(1.03); }
+/* the little rooftop guy in the skyline */
+#guyBtn { position: fixed; z-index: 5; background: transparent; border: 0; padding: 0; cursor: pointer; }
+#guyBtn:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
+#guyHint { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - 32px); background: var(--brick-dark); border: 2px solid var(--accent); color: var(--ink); font-size: .78rem; line-height: 1.5; padding: 8px 14px; text-align: center; }
+#guyHint kbd { font: inherit; color: var(--accent); }
 /* invisible click targets over things in the office */
 .hotspot { position: absolute; z-index: 4; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 4px; }
 .hotspot:hover { background: rgba(255, 255, 255, .07); }
@@ -129,6 +134,8 @@ html, body { overflow-x: clip; margin: 0; }
 </style>
 
 <canvas id="sky" aria-hidden="true"></canvas>
+<button id="guyBtn" type="button" aria-label="Take control of the little guy on the rooftop" title="Click me" hidden></button>
+<div id="guyHint" hidden><kbd>&larr; &rarr;</kbd> walk &middot; <kbd>&uarr;</kbd> or <kbd>Space</kbd> jump (press again in the air to double jump) &middot; <kbd>&darr;</kbd> drop down &middot; <kbd>Esc</kbd> or click anywhere to let go</div>
 <main>
   <div id="towerView">
     <div class="intro">
@@ -423,7 +430,7 @@ function buildSky() {
       const w = 8 + Math.floor(r() * 14), h = Math.floor(H * (1 - layer.base) + r() * H * 0.28);
       const wins = [];
       for (let wy = H - h + 3; wy < H - 3; wy += 3) for (let wx = x + 2; wx < x + w - 2; wx += 3) if (r() < 0.35) wins.push([wx, wy, r()]);
-      skyline.push({ x, w, h, col: layer.col, win: layer.win, wins });
+      skyline.push({ x, w, h, col: layer.col, win: layer.win, wins, front: layer.base > 0.6 });
       x += w + Math.floor(r() * 3);
     }
   });
@@ -440,7 +447,93 @@ function drawSky(t) {
     px(sky, b.x, H - b.h, b.w, b.h, b.col);
     b.wins.forEach(([x, y, k]) => { if (Math.sin(t * 0.3 + k * 90) > -0.85) px(sky, x, y, 1, 1, b.win); });
   });
+  if (guyEnabled()) drawGuy(sky, t);
 }
+
+// ===== the little rooftop guy: click him, then steer with the arrow keys =====
+const guy = { x: 0, y: 0, vx: 0, vy: 0, onGround: true, jumps: 0, face: -1, active: false, met: false, walkT: 0, dropUntil: 0 };
+const keys = { left: false, right: false };
+const guyBtn = document.getElementById("guyBtn");
+const guyHint = document.getElementById("guyHint");
+const guyEnabled = () => innerWidth >= 760;
+function placeGuy() {
+  const W = skyEl.width, H = skyEl.height;
+  const front = skyline.filter(b => b.front && b.w >= 8);
+  const b = front.find(b => b.x > W * 0.76 && b.x + b.w < W - 2) || front[front.length - 1];
+  if (!b) return;
+  guy.x = b.x + Math.floor(b.w / 2) - 2; guy.y = H - b.h; guy.vx = guy.vy = 0; guy.onGround = true; guy.jumps = 0;
+}
+function updateGuy(dt) {
+  if (!guyEnabled()) return;
+  const W = skyEl.width, H = skyEl.height;
+  dt = Math.min(dt, 0.05);
+  guy.vx = guy.active ? (keys.right - keys.left) * 48 : 0;
+  if (guy.vx) guy.face = Math.sign(guy.vx);
+  guy.x = Math.max(0, Math.min(W - 4, guy.x + guy.vx * dt));
+  if (guy.vx && guy.onGround) guy.walkT += dt;
+  const prev = guy.y;
+  guy.vy += 300 * dt; guy.y += guy.vy * dt;
+  guy.onGround = false;
+  if (guy.vy < 0) return;
+  // land on the highest rooftop crossed this frame, or on the street
+  let land = guy.y >= H ? H : null;
+  if (nowS() >= guy.dropUntil) for (const b of skyline) {
+    const top = H - b.h;
+    if (prev <= top + 0.01 && guy.y >= top && guy.x + 3 >= b.x && guy.x <= b.x + b.w - 1 && (land === null || top < land)) land = top;
+  }
+  if (land !== null) { guy.y = land; guy.vy = 0; guy.onGround = true; guy.jumps = 0; }
+}
+function drawGuy(c, t) {
+  const x = Math.round(guy.x), y = Math.round(guy.y), f = guy.face;
+  const step = guy.onGround && guy.vx ? Math.floor(guy.walkT * 10) % 2 : 0;
+  const skin = "#f1c27d", hat = "#ffd36b", suit = "#7cf0c8", pants = "#3b3f6b";
+  px(c, x, y - 8, 4, 1, hat); px(c, f > 0 ? x : x - 1, y - 7, 5, 1, hat); // hard hat and brim
+  px(c, x, y - 6, 4, 2, skin); px(c, f > 0 ? x + 3 : x, y - 6, 1, 1, "#1a1a1a"); // head and eye
+  px(c, x, y - 4, 4, 2, suit);
+  px(c, f > 0 ? x + 4 : x - 1, y - 4 + step, 1, 1, skin); // swinging hand
+  if (!guy.onGround) { px(c, x, y - 2, 1, 1, pants); px(c, x + 3, y - 2, 1, 2, pants); }
+  else if (step) { px(c, x + 1, y - 2, 1, 2, pants); px(c, x + 2, y - 2, 1, 2, pants); }
+  else { px(c, x, y - 2, 1, 2, pants); px(c, x + 3, y - 2, 1, 2, pants); }
+  if (!guy.met && !guy.active && t % 6 < 1.6) { px(c, x + 1, y - 14, 2, 3, hat); px(c, x + 1, y - 10, 2, 1, hat); } // "!" to invite a click
+}
+function placeGuyBtn() {
+  if (!guyEnabled()) { guyBtn.hidden = true; return; }
+  const sx = innerWidth / skyEl.width, sy = innerHeight / skyEl.height;
+  const r = { left: (guy.x - 2) * sx, top: (guy.y - 15) * sy, width: 8 * sx, height: 16 * sy };
+  const content = document.querySelector(current === null ? ".tower" : ".scene").getBoundingClientRect();
+  const covered = r.left < content.right && r.left + r.width > content.left && r.top < content.bottom && r.top + r.height > content.top;
+  guyBtn.hidden = guy.active || covered;
+  Object.assign(guyBtn.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+}
+function letGo() { guy.active = false; keys.left = keys.right = false; guyHint.hidden = true; }
+guyBtn.addEventListener("click", e => {
+  e.stopPropagation();
+  guy.active = true; guy.met = true; guyHint.hidden = false;
+  if (document.activeElement) document.activeElement.blur();
+  wake();
+});
+document.addEventListener("click", () => { if (guy.active) letGo(); });
+const GAME_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Spacebar"];
+addEventListener("keydown", e => {
+  if (!guy.active) return;
+  if (e.key === "Escape") { letGo(); return; }
+  if (!GAME_KEYS.includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === "ArrowLeft") keys.left = true;
+  if (e.key === "ArrowRight") keys.right = true;
+  if ((e.key === "ArrowUp" || e.key === " " || e.key === "Spacebar") && !e.repeat) {
+    if (guy.onGround) { guy.vy = -150; guy.jumps = 1; guy.onGround = false; }
+    else if (guy.jumps < 2) { guy.vy = -130; guy.jumps = 2; }
+  }
+  if (e.key === "ArrowDown" && guy.onGround && guy.y < skyEl.height) guy.dropUntil = nowS() + 0.25;
+  wake();
+});
+addEventListener("keyup", e => {
+  if (!guy.active || !GAME_KEYS.includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === "ArrowLeft") keys.left = false;
+  if (e.key === "ArrowRight") keys.right = false;
+});
 
 // ===== office room =====
 const roomBg = document.getElementById("roomBg").getContext("2d");
@@ -786,12 +879,16 @@ function renderAt(t) {
 const nowS = () => performance.now() / 1000;
 const busyUntil = () => Math.max(fx.sip + SIP, fx.wave + WAVE, fx.wiggle + 1.2, fx.star + 1.1);
 function renderNow() { renderAt(reduceMotion && nowS() >= busyUntil() ? 4 : nowS()); }
-let looping = false;
+let looping = false, lastPhys = 0;
 function frame(now) {
+  const dt = lastPhys ? (now - lastPhys) / 1000 : 0; lastPhys = now;
+  updateGuy(dt);
   if (now - last > 80) { last = now; renderNow(); }
-  // with reduced motion the room only animates while a clicked effect plays
-  if (!reduceMotion || nowS() < busyUntil()) requestAnimationFrame(frame);
-  else { looping = false; renderNow(); }
+  else if (guy.active || !guy.onGround) drawSky(now / 1000); // smooth movement while he's being steered
+  placeGuyBtn();
+  // with reduced motion the page only animates while a clicked effect plays or the guy is moving
+  if (!reduceMotion || guy.active || !guy.onGround || nowS() < busyUntil()) requestAnimationFrame(frame);
+  else { looping = false; lastPhys = 0; renderNow(); }
 }
 function wake() { if (!looping) { looping = true; requestAnimationFrame(frame); } renderNow(); }
 const onClick = (id, fn) => document.getElementById(id).addEventListener("click", () => { fn(nowS()); wake(); });
@@ -801,8 +898,8 @@ onClick("hsPlant", t => { fx.wiggle = t; });
 onClick("hsMoon", t => { if (t - fx.star > 1.1) fx.star = t; });
 onClick("hsLamp", () => { fx.lampOn = !fx.lampOn; });
 sizeStreet();
-buildSky();
-addEventListener("resize", () => { buildSky(); sizeStreet(); renderNow(); });
+buildSky(); placeGuy();
+addEventListener("resize", () => { buildSky(); placeGuy(); sizeStreet(); renderNow(); placeGuyBtn(); });
 showFromHash();
 if (reduceMotion) {
   // one still frame of the tower too, so every floor has a picture
