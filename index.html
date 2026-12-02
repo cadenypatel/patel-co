@@ -621,33 +621,48 @@ const mons = ["monL", "monC", "monR"].map(id => document.getElementById(id));
 let current = null; // index into FLOORS
 const cityCache = {};
 
-function makeCity(level) {
-  const r = rand(1000 + level * 77);
-  const drop = 1 - (level - 2) * 0.06; // higher floors look down on slightly shorter skylines
+// one city outside every window; each floor looks at it from its own height.
+// heights are in city units above the street; the window shows a slice of them.
+function makeCity() {
+  const r = rand(4242);
   const layers = [
-    { col: "#1d2254", min: 40, max: 78, win: ["#4b5299", "#6a6fb8"], p: .22 },
-    { col: "#13173d", min: 28, max: 66, win: ["#ffd36b", "#ffe9a8", "#9fd8ff"], p: .28 },
-    { col: "#0b0d27", min: 14, max: 46, win: ["#ffd36b", "#fff6cf", "#ff9e6b"], p: .32 },
+    { col: "#1d2254", min: 60, max: 165, win: ["#4b5299", "#6a6fb8"], p: .22 },
+    { col: "#13173d", min: 25, max: 120, win: ["#ffd36b", "#ffe9a8", "#9fd8ff"], p: .28 },
+    { col: "#0b0d27", min: 8, max: 75, win: ["#ffd36b", "#fff6cf", "#ff9e6b"], p: .32 },
   ];
   const out = [];
   layers.forEach(L => {
-    let x = 14;
-    while (x < 306) {
+    let x = 12;
+    while (x < 308) {
       const w = 9 + Math.floor(r() * 18);
-      const h = Math.floor((L.min + r() * (L.max - L.min)) * drop);
+      const h = Math.floor(L.min + r() * (L.max - L.min));
       const wins = [];
-      for (let y = 94 - h + 3; y < 92; y += 3) for (let wx = x + 2; wx < x + w - 2; wx += 3) if (r() < L.p) wins.push([wx, y, r(), L.win[Math.floor(r() * L.win.length)]]);
+      for (let wy = h - 3; wy > 2; wy -= 3) for (let wx = x + 2; wx < x + w - 2; wx += 3) if (r() < L.p) wins.push([wx, wy, r(), L.win[Math.floor(r() * L.win.length)]]);
       const spire = r() < 0.15 ? 4 + Math.floor(r() * 8) : 0;
       out.push({ x, w, h, col: L.col, wins, spire, blink: r() });
       x += w + Math.floor(r() * 4) - 1;
     }
   });
   out.stars = Array.from({ length: 70 }, () => [16 + Math.floor(r() * 288), 10 + Math.floor(r() * 40), r()]);
+  out.cars = Array.from({ length: 7 }, () => ({ off: r() * 320, speed: 14 + r() * 22, dir: r() < .5 ? -1 : 1, lane: r() < .5 ? 0 : 1 }));
   return out;
+}
+let city = null;
+// how high each floor's window sits; the street shows from 2F, rooftops from 5F
+const eyeFor = level => (level - 2) * 30;
+const view = { eye: null, from: 0, to: 0, start: 0 };
+function currentEye(level) {
+  const target = eyeFor(level);
+  if (view.eye === null || reduceMotion) { view.eye = view.from = view.to = target; return target; }
+  if (target !== view.to) { view.from = view.eye; view.to = target; view.start = nowS(); } // ride the elevator
+  const k = Math.min(1, (nowS() - view.start) / 0.8);
+  view.eye = view.from + (view.to - view.from) * ease(k);
+  return view.eye;
 }
 
 function drawRoomBg(c, f, level, t) {
-  const city = cityCache[level] || (cityCache[level] = makeCity(level));
+  if (!city) city = makeCity();
+  const base = Math.round(46 + currentEye(level)); // where the street sits on screen for this floor
   // wall
   px(c, 0, 0, 320, 180, f.wall);
   px(c, 0, 0, 320, 4, "rgba(0,0,0,.3)");
@@ -655,18 +670,38 @@ function drawRoomBg(c, f, level, t) {
   const g = c.createLinearGradient(0, 10, 0, 94);
   g.addColorStop(0, "#060818"); g.addColorStop(0.65, "#1a1d4a"); g.addColorStop(1, "#3a2a62");
   c.fillStyle = g; c.fillRect(16, 10, 288, 84);
+  c.save(); c.beginPath(); c.rect(16, 10, 288, 84); c.clip();
   city.stars.forEach(([x, y, k]) => { if (Math.sin(t * 1.7 + k * 50) > -0.5) px(c, x, y, 1, 1, k > 0.85 ? "#ffffff" : "#8f93c9"); });
   disc(c, 266, 20, 6, "#fff6cf"); disc(c, 269, 18, 6, "#070a1c");
   const planeX = 16 + ((t * 9) % 320);
   if (planeX < 304 && Math.floor(t * 2) % 2) px(c, planeX, 22, 1, 1, "#ff5a6e");
   city.forEach(b => {
-    px(c, b.x, 94 - b.h, b.w, b.h, b.col);
+    const top = base - b.h;
+    if (top - b.spire > 94) return; // entirely below this window
+    px(c, b.x, top, b.w, b.h, b.col);
     if (b.spire) {
-      px(c, b.x + (b.w >> 1), 94 - b.h - b.spire, 1, b.spire, b.col);
-      if (Math.sin(t * 3 + b.blink * 9) > 0.2) px(c, b.x + (b.w >> 1), 94 - b.h - b.spire - 1, 1, 1, "#ff5a6e");
+      px(c, b.x + (b.w >> 1), top - b.spire, 1, b.spire, b.col);
+      if (Math.sin(t * 3 + b.blink * 9) > 0.2) px(c, b.x + (b.w >> 1), top - b.spire - 1, 1, 1, "#ff5a6e");
     }
-    b.wins.forEach(([x, y, k, col]) => { if (Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col); });
+    b.wins.forEach(([x, wy, k, col]) => {
+      const y = base - wy;
+      if (y >= 10 && y < 94 && Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col);
+    });
   });
+  // the street, from the lower floors: sidewalk, road and traffic
+  if (base < 94) {
+    px(c, 16, base, 288, 2, "#3a3450");
+    px(c, 16, base + 2, 288, 40, "#15131f");
+    for (let x = 16; x < 304; x += 10) px(c, x, base + 6, 5, 1, "#6e6230");
+    for (let x = 30; x < 304; x += 48) { px(c, x, base - 6, 1, 6, "#4d4066"); c.fillStyle = "rgba(255,211,107,.18)"; c.fillRect(x - 3, base - 1, 7, 3); }
+    city.cars.forEach(car => {
+      const p = 16 + ((t * car.speed + car.off) % 300);
+      const x = car.dir > 0 ? p : 320 - p, y = base + 3 + car.lane * 4;
+      px(c, x, y, 5, 2, "#2c2a3e");
+      px(c, car.dir > 0 ? x + 5 : x - 1, y, 1, 1, "#fff6cf");
+      px(c, car.dir > 0 ? x - 1 : x + 5, y + 1, 1, 1, "#ff5a6e");
+    });
+  }
   // shooting star after a click on the moon
   const sa = t - fx.star;
   if (sa >= 0 && sa < 1.1) {
@@ -677,8 +712,9 @@ function drawRoomBg(c, f, level, t) {
       c.fillRect(Math.round(258 - kk * 170), Math.round(22 + kk * 52), i ? 1 : 2, i ? 1 : 2);
     }
   }
-  // horizon glow and a passing car's lights far below
-  c.fillStyle = "rgba(255,180,120,.08)"; c.fillRect(16, 86, 288, 8);
+  // warm glow rising off the streets
+  c.fillStyle = "rgba(255,180,120,.07)"; c.fillRect(16, Math.min(86, base - 10), 288, 10);
+  c.restore();
   // glass reflections
   c.fillStyle = "rgba(255,255,255,.04)";
   c.beginPath(); c.moveTo(40, 10); c.lineTo(70, 10); c.lineTo(30, 94); c.lineTo(16, 94); c.lineTo(16, 60); c.fill();
