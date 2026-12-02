@@ -105,6 +105,17 @@ html, body { overflow-x: clip; margin: 0; }
 #monR { left: 65.625%; top: 32.2%; width: 25%; height: 27.8%; transform: rotateY(-16deg); transform-origin: left center; }
 #monL:hover, #monR:hover, #monL:focus-visible, #monR:focus-visible { transform: rotateY(0deg) scale(1.03); }
 #monC:hover, #monC:focus-visible { transform: scale(1.03); }
+/* space theme: same layout, colder metals and cyan light */
+body[data-space] { --sky: #04030c; --brick: #2b3247; --brick-dark: #181d2c; --glow: #9fe8ff; --dim: #a9b3d6; }
+body[data-space] .sign { color: var(--glow); border-color: #56607e; text-shadow: 0 0 10px rgba(159, 232, 255, .8); }
+body[data-space] .parapet { background: repeating-linear-gradient(90deg, var(--brick-dark) 0 14px, #56607e 14px 16px); border-top-color: #56607e; }
+body[data-space] .antenna { background: #56607e; }
+body[data-space] .intro h1 { text-shadow: 0 0 18px rgba(159, 232, 255, .4); }
+.lobbywrap { position: relative; }
+#doorBtn { left: 39%; top: 18%; width: 22%; height: 70%; }
+#flash { position: fixed; inset: 0; z-index: 7; background: #ffffff; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#flash.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #flash { transition: none; } }
 /* the little rooftop guy in the skyline */
 #guyLayer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; image-rendering: pixelated; }
 #guyBtn { position: fixed; z-index: 5; background: transparent; border: 0; padding: 0; cursor: pointer; }
@@ -137,6 +148,7 @@ html, body { overflow-x: clip; margin: 0; }
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="guyLayer" aria-hidden="true"></canvas>
 <button id="guyBtn" type="button" aria-label="Take control of the little guy on the rooftop" title="Click me" hidden></button>
+<div id="flash" aria-hidden="true"></div>
 <div id="guyHint" hidden><kbd>&larr; &rarr;</kbd> walk &middot; <kbd>&uarr;</kbd> or <kbd>Space</kbd> jump (press again in the air to double jump) &middot; <kbd>&darr;</kbd> drop down &middot; <kbd>Esc</kbd> or click anywhere to let go</div>
 <main>
   <div id="towerView">
@@ -148,7 +160,7 @@ html, body { overflow-x: clip; margin: 0; }
       <div class="roof"><div class="antenna"></div><div class="sign">PATEL CO.</div></div>
       <div class="parapet"></div>
       <div id="floors"></div>
-      <div class="lobby"><canvas id="lobby" width="128" height="30" aria-label="Lobby"></canvas></div>
+      <div class="lobby"><div class="lobbywrap"><canvas id="lobby" width="128" height="30" aria-label="Lobby"></canvas><button class="hotspot" id="doorBtn" type="button" aria-label="Open the front doors" title="Front door"></button></div></div>
     </div>
     <canvas class="street" id="street" width="160" height="22" aria-hidden="true"></canvas>
     <p class="howto">Floors marked <strong>On this PC</strong> open only on the computer where that app is running, so start it first. To add a site, add an entry to <code>FLOORS</code> in the page source.</p>
@@ -248,6 +260,12 @@ function drawCell(c, f, t) {
   [[97, 14, 4], [102, 11, 3], [106, 15, 5], [112, 9, 4], [117, 13, 3]].forEach(([x, y, w]) => px(c, x, y, w, 21 - y, "#0a0d24"));
   if (Math.floor(t * 2) % 3) px(c, 101, 7, 1, 1, "#ffffff");
   px(c, 108, 6, 2, 2, "#fff6cf");
+  if (space) {
+    px(c, 96, 5, 24, 16, "#06051a");
+    [[98, 7], [103, 15], [111, 8], [117, 17], [115, 12], [100, 18], [106, 10]].forEach(([x, y], i) => { if ((Math.floor(t * 2) + i) % 4) px(c, x, y, 1, 1, "#ffffff"); });
+    px(c, 110, 13, 4, 4, "#e0a96d"); px(c, 108, 15, 8, 1, "#f5d7a5");
+    px(c, 99, 9, 3, 3, "#d9d7e8");
+  }
   px(c, 107, 12, 1, 4, "#6b5d8f");
   px(c, 64, 0, 1, 3, "#6b5d8f");
   px(c, 60, 3, 9, 2, "#ffd36b");
@@ -372,18 +390,47 @@ function drawCellProps(c, task, t) {
 
 // ----- lobby and street -----
 const lobby = document.getElementById("lobby").getContext("2d");
+// ----- space theme state and the rocket behind the front doors -----
+const SPACE_KEY = "patelco-space";
+let space = false;
+const LAUNCH = 2.0;
+const rocket = { doorOpen: false, launchAt: -99, from: null, switched: false, toSpace: true };
+function drawRocket(c, x, y, flame, t) {
+  // (x, y) is the bottom centre of the rocket
+  x = Math.round(x - 4); y = Math.round(y);
+  const W = "#ece9ff", R = "#ff5a6e", G = "#9aa0bd";
+  px(c, x + 3, y - 18, 2, 1, R); px(c, x + 2, y - 17, 4, 1, R); px(c, x + 1, y - 16, 6, 2, R);
+  px(c, x + 1, y - 14, 6, 10, W); px(c, x + 6, y - 14, 1, 10, G);
+  px(c, x + 3, y - 12, 2, 2, "#7cd6ff"); px(c, x + 3, y - 12, 1, 1, "#ffffff");
+  px(c, x + 1, y - 8, 6, 1, R);
+  px(c, x, y - 6, 1, 4, R); px(c, x + 7, y - 6, 1, 4, R); px(c, x - 1, y - 4, 1, 3, R); px(c, x + 8, y - 4, 1, 3, R);
+  px(c, x + 2, y - 4, 4, 2, G);
+  if (flame) { const fl = 3 + (Math.floor(t * 20) % 3); px(c, x + 2, y - 2, 4, fl, "#ffd36b"); px(c, x + 3, y - 2, 2, fl + 2, "#ff8a3d"); }
+}
 function drawLobby(t) {
   const c = lobby;
-  px(c, 0, 0, 128, 30, "#4a3d63");
-  px(c, 0, 26, 128, 4, "#2a2238");
-  px(c, 50, 6, 28, 20, "#6b5d8f");
-  px(c, 52, 8, 11, 18, "#ffe9a8"); px(c, 65, 8, 11, 18, "#ffe9a8");
-  px(c, 61, 15, 1, 4, "#6b5d8f"); px(c, 66, 15, 1, 4, "#6b5d8f");
-  px(c, 50, 3, 28, 3, "#251d40");
-  [8, 28, 86, 106].forEach(x => { px(c, x, 8, 14, 12, "#6b5d8f"); px(c, x + 1, 9, 12, 10, "#ffd36b"); px(c, x + 7, 9, 1, 10, "#6b5d8f"); });
+  const wall = space ? "#353c55" : "#4a3d63", trim = space ? "#56607e" : "#6b5d8f", dark = space ? "#181d2c" : "#251d40", lit = space ? "#bdf3ff" : "#ffe9a8";
+  px(c, 0, 0, 128, 30, wall);
+  px(c, 0, 26, 128, 4, space ? "#22283a" : "#2a2238");
+  px(c, 50, 6, 28, 20, trim);
+  if (rocket.doorOpen) {
+    // doors slid open: a launch bay with the rocket waiting on its pad
+    px(c, 52, 8, 24, 18, "#120e22");
+    px(c, 52, 8, 2, 18, lit); px(c, 74, 8, 2, 18, lit);
+    c.fillStyle = "rgba(255,138,61,.25)"; c.fillRect(56, 22, 16, 4);
+    px(c, 57, 25, 14, 1, "#9aa0bd");
+    drawRocket(c, 64, 25, false, t);
+    if (Math.floor(t * 2) % 2) px(c, 63, 3, 2, 1, "#ff5a6e"); // ready light
+  } else {
+    px(c, 52, 8, 11, 18, lit); px(c, 65, 8, 11, 18, lit);
+    px(c, 61, 15, 1, 4, trim); px(c, 66, 15, 1, 4, trim);
+  }
+  px(c, 50, 3, 28, 3, dark);
+  [8, 28, 86, 106].forEach(x => { px(c, x, 8, 14, 12, trim); px(c, x + 1, 9, 12, 10, space ? "#9fe8ff" : "#ffd36b"); px(c, x + 7, 9, 1, 10, trim); });
   const step = Math.floor(t * 1.5) % 2;
-  px(c, 40, 12, 5, 5, "#c68642"); px(c, 39, 11, 7, 2, "#251d40");
-  px(c, 39, 17, 7, 7, "#251d40"); px(c, 41, 18, 1, 5, "#ffd36b");
+  px(c, 40, 12, 5, 5, "#c68642"); px(c, 39, 11, 7, 2, dark);
+  if (space) { c.fillStyle = "rgba(180,230,255,.45)"; c.fillRect(38, 10, 9, 8); px(c, 39, 11, 2, 1, "#ffffff"); } // doorman's helmet
+  px(c, 39, 17, 7, 7, dark); px(c, 41, 18, 1, 5, space ? "#9fe8ff" : "#ffd36b");
   px(c, 40, 24, 2, 2, "#111"); px(c, 43 + step, 24, 2, 2, "#111");
 }
 const streetEl = document.getElementById("street");
@@ -406,14 +453,33 @@ function carPos(t) {
 }
 function drawStreet(t) {
   const c = street, W = streetEl.width;
-  px(c, 0, 0, W, 5, "#5c5470");
-  px(c, 0, 4, W, 1, "#463f58");
-  px(c, 0, 5, W, 17, "#1c1a2b");
-  for (let x = 0; x < W; x += 12) px(c, x, 13, 6, 1, "#d8c35a");
-  for (let x = 20; x < W; x += 64) { px(c, x, 0, 1, 4, "#6b5d8f"); c.fillStyle = "rgba(255,211,107,.10)"; c.fillRect(x - 4, 5, 9, 4); }
-  // someone out for a late walk
+  px(c, 0, 0, W, 5, space ? "#5a5872" : "#5c5470");
+  px(c, 0, 4, W, 1, space ? "#45435c" : "#463f58");
+  px(c, 0, 5, W, 17, space ? "#2a2938" : "#1c1a2b");
+  for (let x = 0; x < W; x += 12) px(c, x, 13, 6, 1, space ? "#3fa894" : "#d8c35a");
+  if (space) for (let x = 7; x < W; x += 29) { px(c, x, 8 + (x % 3) * 4, 3, 1, "#22212f"); px(c, x + 1, 9 + (x % 3) * 4, 1, 1, "#3a3950"); } // craters
+  for (let x = 20; x < W; x += 64) {
+    px(c, x, 0, 1, 4, space ? "#56607e" : "#6b5d8f");
+    if (space) { if (Math.floor(t * 2 + x) % 2) px(c, x, 0, 1, 1, "#ff5a6e"); }
+    else { c.fillStyle = "rgba(255,211,107,.10)"; c.fillRect(x - 4, 5, 9, 4); }
+  }
+  // someone out for a late walk (in a spacesuit, in space)
   const pw = ((t * 6) % (W + 10)) - 5;
-  px(c, pw, 0, 2, 2, "#c68642"); px(c, pw, 2, 2, 1, "#4f8cff"); px(c, pw + (Math.floor(t * 4) % 2), 3, 1, 1, "#111");
+  if (space) { px(c, pw, 0, 2, 2, "#bdf3ff"); px(c, pw, 2, 2, 1, "#ece9ff"); }
+  else { px(c, pw, 0, 2, 2, "#c68642"); px(c, pw, 2, 2, 1, "#4f8cff"); }
+  px(c, pw + (Math.floor(t * 4) % 2), 3, 1, 1, "#111");
+  if (space) {
+    // moon rovers instead of cars
+    carPos(t).forEach(car => {
+      const x = Math.round(car.x), y = car.y;
+      px(c, x + 1, y + 1, 12, 3, "#cfd3e6"); px(c, x + 1, y + 3, 12, 1, car.col);
+      px(c, x + 4, y - 1, 6, 2, "#7cd6ff");
+      px(c, car.dir > 0 ? x + 2 : x + 11, y - 3, 1, 3, "#9aa0bd"); px(c, car.dir > 0 ? x + 2 : x + 11, y - 4, 1, 1, "#ff5a6e");
+      [x + 1, x + 5, x + 9].forEach(wx => px(c, wx, y + 4, 3, 2, "#111"));
+      px(c, car.dir > 0 ? x + 13 : x, y + 2, 1, 1, "#bdf3ff");
+    });
+    return;
+  }
   carPos(t).forEach(car => {
     const x = car.x;
     px(c, x, car.y + 1, 14, 4, car.col);
@@ -445,8 +511,72 @@ function buildSky() {
     }
   });
   skyline.stars = Array.from({ length: Math.floor(W * H / 180) }, () => [Math.floor(r() * W), Math.floor(r() * H * 0.6), r()]);
+  skyline.spaceStars = Array.from({ length: Math.floor(W * H / 55) }, () => [Math.floor(r() * W), Math.floor(r() * H), r()]);
+}
+// ----- space theme painting, shared by the page sky and the office windows -----
+const STAR_COLS = ["#ffffff", "#c9d4ff", "#ffe9c9", "#ffc9e8"];
+function nebula(c, x, y, r, rgb, a) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+}
+function bigMoon(c, x, y, r) {
+  disc(c, x, y, r, "#d9d7e8");
+  [[-.35, -.3, .28], [.3, .15, .22], [-.1, .45, .16], [.45, -.4, .12], [-.5, .2, .1]].forEach(([dx, dy, s]) => disc(c, Math.round(x + dx * r), Math.round(y + dy * r), Math.max(1, Math.round(s * r)), "#b6b3ca"));
+  c.save(); c.beginPath(); c.arc(x, y, r + .5, 0, Math.PI * 2); c.clip();
+  c.fillStyle = "rgba(4,3,14,.5)"; c.beginPath(); c.arc(x + r * .75, y - r * .2, r * 1.05, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+function ringedPlanet(c, x, y, r) {
+  c.strokeStyle = "rgba(233,200,150,.55)"; c.lineWidth = Math.max(1, r / 6);
+  c.beginPath(); c.ellipse(x, y, r * 2.1, r * .5, -0.3, Math.PI, Math.PI * 2); c.stroke(); // back of the ring
+  disc(c, x, y, r, "#e0a96d");
+  c.save(); c.beginPath(); c.arc(x, y, r + .5, 0, Math.PI * 2); c.clip();
+  for (let i = -r; i < r; i += Math.max(2, Math.round(r / 3))) { c.fillStyle = "rgba(150,90,50,.35)"; c.fillRect(x - r, y + i, r * 2, 1); }
+  c.fillStyle = "rgba(4,3,14,.35)"; c.fillRect(x + r * .3, y - r, r, r * 2);
+  c.restore();
+  c.strokeStyle = "rgba(245,215,165,.9)";
+  c.beginPath(); c.ellipse(x, y, r * 2.1, r * .5, -0.3, 0, Math.PI); c.stroke(); // front of the ring
+}
+function smallPlanet(c, x, y, r, col, spot) {
+  disc(c, x, y, r, col);
+  if (spot) disc(c, x - Math.round(r / 3), y - Math.round(r / 3), Math.max(1, Math.round(r / 3)), spot);
+}
+function comet(c, x0, y0, x1, y1, t, every) {
+  const k = (t % every) / 1.6;
+  if (k > 1) return;
+  for (let i = 0; i < 10; i++) {
+    const kk = Math.max(0, k - i * .02);
+    c.fillStyle = `rgba(190,240,255,${1 - i / 10})`;
+    c.fillRect(Math.round(x0 + (x1 - x0) * kk), Math.round(y0 + (y1 - y0) * kk), 1, 1);
+  }
+}
+const ROCK = { "#151a3d": "#24223a", "#0c0f28": "#34324b", "#1d2254": "#353350", "#13173d": "#2a2840", "#0b0d27": "#1f1d30" };
+function drawSpaceSky(t) {
+  const W = skyEl.width, H = skyEl.height;
+  const g = sky.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#02010a"); g.addColorStop(0.6, "#0c0824"); g.addColorStop(1, "#1d1240");
+  sky.fillStyle = g; sky.fillRect(0, 0, W, H);
+  nebula(sky, W * .3, H * .45, W * .35, "140,60,200", .16);
+  nebula(sky, W * .78, H * .62, W * .28, "40,180,170", .12);
+  skyline.spaceStars.forEach(([x, y, k]) => { if (Math.sin(t * 2 + k * 40) > -0.5) px(sky, x, y, 1, 1, STAR_COLS[Math.floor(k * 4)]); });
+  comet(sky, W * .9, H * .05, W * .45, H * .4, t, 9);
+  bigMoon(sky, Math.round(W * .16), Math.round(H * .2), Math.max(8, Math.round(H * .09)));
+  ringedPlanet(sky, Math.round(W * .83), Math.round(H * .27), Math.max(5, Math.round(H * .045)));
+  smallPlanet(sky, Math.round(W * .72), Math.round(H * .1), 3, "#e0603d", "#f08a6a");
+  smallPlanet(sky, Math.round(W * .07), Math.round(H * .42), 4, "#4f8cff", "#5ee08a");
+  // the skyline becomes rock spires with the odd base light
+  skyline.forEach(b => {
+    px(sky, b.x, H - b.h, b.w, b.h, ROCK[b.col] || b.col);
+    if (b.front) px(sky, b.x, H - b.h, b.w, 1, "#5c5a7a");
+    b.wins.forEach(([x, y, k]) => {
+      if (k < .1 && Math.sin(t * 2 + k * 90) > 0) px(sky, x, y, 1, 1, "#7cf0c8");
+      else if (k > .85) px(sky, x, y, 1, 1, "#1a1828");
+    });
+  });
 }
 function drawSky(t) {
+  if (space) { drawSpaceSky(t); return; }
   const W = skyEl.width, H = skyEl.height;
   const g = sky.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, "#070a1c"); g.addColorStop(0.7, "#1b1f4a"); g.addColorStop(1, "#33285a");
@@ -468,6 +598,7 @@ const guyHint = document.getElementById("guyHint");
 const guyCanvas = document.getElementById("guyLayer");
 const guyCtx = guyCanvas.getContext("2d");
 const guyEnabled = () => innerWidth >= 760;
+const GRAV = () => space ? 140 : 300; // floaty moon jumps in space
 const onHome = () => current === null;
 // the tower is solid: walls on both sides and a roof he can stand on (in sky-canvas pixels)
 function towerBlock() {
@@ -504,7 +635,7 @@ function updateGuy(dt) {
   dt = Math.min(dt, 0.05);
   // sent flying: tumble until he's off screen, then start over at the spawn roof
   if (guy.flying) {
-    guy.x += guy.vx * dt; guy.vy += 300 * dt; guy.y += guy.vy * dt; guy.spin += dt * 14 * Math.sign(guy.vx || 1);
+    guy.x += guy.vx * dt; guy.vy += GRAV() * dt; guy.y += guy.vy * dt; guy.spin += dt * 14 * Math.sign(guy.vx || 1);
     if (guy.x < -12 || guy.x > W + 12 || guy.y > H + 30 || guy.y < -60) placeGuy();
     return;
   }
@@ -534,7 +665,7 @@ function updateGuy(dt) {
   if (guy.vx && guy.onGround) guy.walkT += dt;
   // fall, and land on the highest surface crossed this frame
   const prev = guy.y;
-  guy.vy += 300 * dt; guy.y += guy.vy * dt;
+  guy.vy += GRAV() * dt; guy.y += guy.vy * dt;
   guy.onGround = false;
   if (guy.vy < 0) return;
   let land = guy.y >= G ? G : null, surface = land === null ? null : "street";
@@ -550,6 +681,58 @@ function updateGuy(dt) {
 function drawGuyLayer(t) {
   guyCtx.clearRect(0, 0, guyCanvas.width, guyCanvas.height);
   if (guyEnabled() && onHome()) drawGuy(guyCtx, t);
+  if (onHome()) drawRocketFlight(guyCtx, t);
+}
+
+// ----- launch: shake, lift off, flash, and the whole site switches theme -----
+const flashEl = document.getElementById("flash");
+const doorBtn = document.getElementById("doorBtn");
+function setSpace(v) {
+  space = v;
+  document.body.toggleAttribute("data-space", v);
+  try { localStorage.setItem(SPACE_KEY, v ? "1" : "0"); } catch (e) {}
+  doorBtn.setAttribute("aria-label", "Open the front doors");
+  buildSky(); renderNow();
+}
+function launch() {
+  const r = document.getElementById("lobby").getBoundingClientRect();
+  const sx = innerWidth / guyCanvas.width, sy = innerHeight / guyCanvas.height;
+  rocket.from = [(r.left + r.width * 0.5) / sx, (r.top + r.height * 0.83) / sy];
+  rocket.doorOpen = false; rocket.toSpace = !space; rocket.switched = false;
+  if (reduceMotion) { setSpace(rocket.toSpace); return; }
+  rocket.launchAt = nowS(); wake();
+}
+doorBtn.addEventListener("click", e => {
+  e.stopPropagation();
+  if (nowS() < rocket.launchAt + LAUNCH) return;
+  if (!rocket.doorOpen) {
+    rocket.doorOpen = true;
+    doorBtn.setAttribute("aria-label", space ? "Fly the rocket back to the city" : "Launch the rocket into space");
+    doorBtn.title = "Rocket";
+    renderNow(); return;
+  }
+  doorBtn.title = "Front door";
+  launch();
+});
+function drawRocketFlight(c, t) {
+  const a = t - rocket.launchAt;
+  if (!rocket.from || a < 0 || a > LAUNCH) return;
+  if (a > 1.25 && !rocket.switched) {
+    rocket.switched = true;
+    flashEl.classList.add("on");
+    setTimeout(() => { setSpace(rocket.toSpace); flashEl.classList.remove("on"); }, 350);
+  }
+  const [x0, y0] = rocket.from;
+  const lift = Math.max(0, a - .45);
+  const y = y0 - 0.5 * 320 * lift * lift - 20 * lift;
+  const x = x0 + (a < .45 ? (Math.floor(a * 40) % 2 ? .6 : -.6) : 0); // rumble on the pad
+  // smoke billowing out at the pad
+  for (let i = 0; i < 9; i++) {
+    const s = Math.min(1, a * 1.4) * (6 + i * 1.5), dir = i % 2 ? 1 : -1;
+    c.fillStyle = `rgba(210,210,230,${Math.max(0, .5 - a * .25 - i * .03)})`;
+    c.beginPath(); c.arc(x0 + dir * s * (.6 + (i % 3) * .3), y0 - 1 - (i % 3), 1.5 + s * .25, 0, Math.PI * 2); c.fill();
+  }
+  drawRocket(c, x, y, true, t);
 }
 function drawGuy(c, t) {
   const x = Math.round(guy.x), y = Math.round(guy.y), f = guy.face;
@@ -567,8 +750,10 @@ function drawGuy(c, t) {
   }
   c.save();
   if (guy.flying) { c.translate(guy.x + 2, guy.y - 4); c.rotate(guy.spin); c.translate(-(guy.x + 2), -(guy.y - 4)); }
-  px(c, x, y - 8, 4, 1, hat); px(c, f > 0 ? x : x - 1, y - 7, 5, 1, hat); // hard hat and brim
+  if (!space) { px(c, x, y - 8, 4, 1, hat); px(c, f > 0 ? x : x - 1, y - 7, 5, 1, hat); } // hard hat and brim
+  else px(c, x, y - 7, 4, 1, "#d9a441"); // hair under the helmet
   px(c, x, y - 6, 4, 2, skin); px(c, f > 0 ? x + 3 : x, y - 6, 1, 1, "#1a1a1a"); // head and eye
+  if (space) { c.fillStyle = "rgba(180,230,255,.45)"; c.fillRect(x - 1, y - 9, 6, 6); px(c, f > 0 ? x + 3 : x, y - 9, 1, 1, "#ffffff"); } // bubble helmet
   px(c, x, y - 4, 4, 2, suit);
   px(c, f > 0 ? x + 4 : x - 1, y - 4 + step, 1, 1, skin); // swinging hand
   if (!guy.onGround) { px(c, x, y - 2, 1, 1, pants); px(c, x + 3, y - 2, 1, 2, pants); }
@@ -668,35 +853,52 @@ function drawRoomBg(c, f, level, t) {
   px(c, 0, 0, 320, 4, "rgba(0,0,0,.3)");
   // window: sky, stars, moon, city
   const g = c.createLinearGradient(0, 10, 0, 94);
-  g.addColorStop(0, "#060818"); g.addColorStop(0.65, "#1a1d4a"); g.addColorStop(1, "#3a2a62");
+  if (space) { g.addColorStop(0, "#02010a"); g.addColorStop(0.65, "#0c0824"); g.addColorStop(1, "#1d1240"); }
+  else { g.addColorStop(0, "#060818"); g.addColorStop(0.65, "#1a1d4a"); g.addColorStop(1, "#3a2a62"); }
   c.fillStyle = g; c.fillRect(16, 10, 288, 84);
   c.save(); c.beginPath(); c.rect(16, 10, 288, 84); c.clip();
   city.stars.forEach(([x, y, k]) => { if (Math.sin(t * 1.7 + k * 50) > -0.5) px(c, x, y, 1, 1, k > 0.85 ? "#ffffff" : "#8f93c9"); });
-  disc(c, 266, 20, 6, "#fff6cf"); disc(c, 269, 18, 6, "#070a1c");
+  if (space) {
+    nebula(c, 110, 40, 90, "140,60,200", .16); nebula(c, 240, 60, 70, "40,180,170", .12);
+    city.stars.forEach(([x, y, k]) => { if (k > .5) px(c, x, y + 30, 1, 1, STAR_COLS[Math.floor(k * 4) % 4]); });
+    comet(c, 300, 12, 120, 60, t, 11);
+    ringedPlanet(c, 62, 30, 8);
+    smallPlanet(c, 190, 22, 3, "#e0603d", "#f08a6a");
+    smallPlanet(c, 140, 44, 2, "#4f8cff", "#5ee08a");
+    bigMoon(c, 266, 20, 8);
+  } else { disc(c, 266, 20, 6, "#fff6cf"); disc(c, 269, 18, 6, "#070a1c"); }
   const planeX = 16 + ((t * 9) % 320);
   if (planeX < 304 && Math.floor(t * 2) % 2) px(c, planeX, 22, 1, 1, "#ff5a6e");
   city.forEach(b => {
     const top = base - b.h;
     if (top - b.spire > 94) return; // entirely below this window
-    px(c, b.x, top, b.w, b.h, b.col);
+    px(c, b.x, top, b.w, b.h, space ? ROCK[b.col] : b.col);
+    if (space) px(c, b.x, top, b.w, 1, "#5c5a7a");
     if (b.spire) {
       px(c, b.x + (b.w >> 1), top - b.spire, 1, b.spire, b.col);
       if (Math.sin(t * 3 + b.blink * 9) > 0.2) px(c, b.x + (b.w >> 1), top - b.spire - 1, 1, 1, "#ff5a6e");
     }
     b.wins.forEach(([x, wy, k, col]) => {
       const y = base - wy;
-      if (y >= 10 && y < 94 && Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col);
+      if (y < 10 || y >= 94) return;
+      if (space) { if (k < .14) px(c, x, y, 1, 1, "#7cf0c8"); else if (k > .82) px(c, x, y, 1, 1, "#1a1828"); }
+      else if (Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col);
     });
   });
   // the street, from the lower floors: sidewalk, road and traffic
   if (base < 94) {
-    px(c, 16, base, 288, 2, "#3a3450");
-    px(c, 16, base + 2, 288, 40, "#15131f");
-    for (let x = 16; x < 304; x += 10) px(c, x, base + 6, 5, 1, "#6e6230");
-    for (let x = 30; x < 304; x += 48) { px(c, x, base - 6, 1, 6, "#4d4066"); c.fillStyle = "rgba(255,211,107,.18)"; c.fillRect(x - 3, base - 1, 7, 3); }
+    px(c, 16, base, 288, 2, space ? "#5a5872" : "#3a3450");
+    px(c, 16, base + 2, 288, 40, space ? "#2a2938" : "#15131f");
+    for (let x = 16; x < 304; x += 10) px(c, x, base + 6, 5, 1, space ? "#3fa894" : "#6e6230");
+    for (let x = 30; x < 304; x += 48) {
+      px(c, x, base - 6, 1, 6, space ? "#56607e" : "#4d4066");
+      if (space) { if (Math.floor(t * 2 + x) % 2) px(c, x, base - 7, 1, 1, "#ff5a6e"); }
+      else { c.fillStyle = "rgba(255,211,107,.18)"; c.fillRect(x - 3, base - 1, 7, 3); }
+    }
     city.cars.forEach(car => {
       const p = 16 + ((t * car.speed + car.off) % 300);
       const x = car.dir > 0 ? p : 320 - p, y = base + 3 + car.lane * 4;
+      if (space) { px(c, x, y, 5, 2, "#cfd3e6"); px(c, x + 1, y - 1, 3, 1, "#7cd6ff"); px(c, car.dir > 0 ? x + 5 : x - 1, y, 1, 1, "#bdf3ff"); return; }
       px(c, x, y, 5, 2, "#2c2a3e");
       px(c, car.dir > 0 ? x + 5 : x - 1, y, 1, 1, "#fff6cf");
       px(c, car.dir > 0 ? x - 1 : x + 5, y + 1, 1, 1, "#ff5a6e");
@@ -713,7 +915,7 @@ function drawRoomBg(c, f, level, t) {
     }
   }
   // warm glow rising off the streets
-  c.fillStyle = "rgba(255,180,120,.07)"; c.fillRect(16, Math.min(86, base - 10), 288, 10);
+  c.fillStyle = space ? "rgba(124,240,200,.05)" : "rgba(255,180,120,.07)"; c.fillRect(16, Math.min(86, base - 10), 288, 10);
   c.restore();
   // glass reflections
   c.fillStyle = "rgba(255,255,255,.04)";
@@ -992,7 +1194,7 @@ function renderAt(t) {
   }
 }
 const nowS = () => performance.now() / 1000;
-const busyUntil = () => Math.max(fx.sip + SIP, fx.wave + WAVE, fx.wiggle + 1.2, fx.star + 1.1);
+const busyUntil = () => Math.max(fx.sip + SIP, fx.wave + WAVE, fx.wiggle + 1.2, fx.star + 1.1, rocket.launchAt + LAUNCH);
 function renderNow() { renderAt(reduceMotion && nowS() >= busyUntil() ? 4 : nowS()); }
 let looping = false, lastPhys = 0;
 function frame(now) {
@@ -1018,6 +1220,7 @@ addEventListener("resize", () => { buildSky(); sizeStreet(); placeGuy(); renderN
 addEventListener("scroll", () => { updateGuy(0); drawGuyLayer(nowS()); placeGuyBtn(); }, { passive: true });
 addEventListener("hashchange", () => { letGo(); drawGuyLayer(nowS()); placeGuyBtn(); });
 showFromHash();
+try { if (localStorage.getItem(SPACE_KEY) === "1") setSpace(true); } catch (e) {} // remember the last theme
 if (reduceMotion) {
   // one still frame of the tower too, so every floor has a picture
   cells.forEach(r => drawCell(r.c, r.f, 4 + r.phase)); drawLobby(4); drawStreet(4);
