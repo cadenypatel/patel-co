@@ -176,7 +176,7 @@ html, body { overflow-x: clip; margin: 0; }
 // ===== Edit this list: one entry per floor, top floor first. =====
 const FLOORS = [
   { id: "covered-call-vetter", name: "Covered Call Vetter", desc: "Scores every expiration on the option chain and picks the strike to sell.",
-    url: "http://localhost:8765", where: "local", task: "vetter", shirt: "#e46fb0", hair: "#d9a441", skin: "#ffdbac", wall: "#41304f",
+    url: "http://localhost:8765", where: "local", task: "vetter", face: "trader", shirt: "#e46fb0", hair: "#d9a441", skin: "#ffdbac", wall: "#41304f",
     screens: ["screens/vetter-b.jpg", "screens/vetter-a.jpg", "screens/vetter-c.jpg"],
     note: "The screens show the Vetter's built-in demo data for NVDA. Start it with start.bat before clicking." },
   { id: "manager-tracker", name: "Large Cap Equity Manager Tracker", desc: "Volatility, beta and shock-day behavior for eight large cap SMA managers.",
@@ -576,6 +576,44 @@ function heart(c, x, y) {
   px(c, x, y, 2, 1, h); px(c, x + 3, y, 2, 1, h); px(c, x - 1, y + 1, 7, 1, h); px(c, x, y + 2, 5, 1, h); px(c, x + 1, y + 3, 3, 1, h); px(c, x + 2, y + 4, 1, 1, h);
 }
 
+// a tired day trader: bed-head, glasses, eye bags, stubble, loose tie, goofy grin
+function drawTrader(c, f, waveA) {
+  const ink = "#1a1a1a";
+  // loosened tie, knot pulled down and a bit crooked
+  px(c, 157, 110, 6, 3, f.skin);
+  px(c, 159, 113, 3, 2, "#d8323c"); px(c, 158, 115, 3, 6, "#d8323c"); px(c, 157, 120, 3, 3, "#b02630");
+  // bed-head hair
+  px(c, 152, 86, 16, 5, f.hair); px(c, 152, 86, 2, 11, f.hair); px(c, 166, 86, 2, 11, f.hair);
+  [[150, 84, 3, 3], [154, 82, 2, 4], [158, 81, 3, 4], [162, 83, 2, 3], [165, 82, 3, 4], [168, 85, 2, 2]].forEach(([x, y, w, h]) => px(c, x, y, w, h, f.hair));
+  // face
+  px(c, 154, 90, 12, 15, f.skin);
+  px(c, 154, 89, 5, 2, f.hair); px(c, 162, 89, 4, 1, f.hair);
+  // stubble
+  [[155, 101], [157, 103], [160, 104], [163, 103], [165, 101], [156, 104], [162, 105], [158, 105]].forEach(([x, y]) => px(c, x, y, 1, 1, "rgba(70,45,30,.45)"));
+  // glasses with heavy-lidded eyes
+  const blink = Math.floor(waveA * 3) % 4 === 3;
+  [155, 161].forEach(x => {
+    px(c, x, 93, 5, 4, ink); px(c, x + 1, 94, 3, 2, "#cfe8ff");
+    px(c, x + 1, 94, 3, 1, f.skin); // droopy eyelid
+    if (!blink) px(c, x + 2, 95, 1, 1, ink);
+    px(c, x + 1, 97, 3, 1, "rgba(110,70,140,.55)"); // eye bags
+  });
+  px(c, 160, 94, 1, 1, ink);
+  px(c, 162, 94, 1, 1, "#ffffff");
+  // big goofy grin, a little crooked
+  px(c, 157, 100, 7, 2, "#5a1f1f");
+  px(c, 158, 100, 2, 1, "#ffffff"); px(c, 161, 100, 2, 1, "#ffffff");
+  px(c, 156, 99, 1, 1, "#7a3b2a"); px(c, 164, 98, 1, 2, "#7a3b2a");
+  // speech bubble: "GM!"
+  if (waveA < 1.9) {
+    const b = "#251d40";
+    px(c, 186, 66, 19, 11, "#ffffff"); px(c, 189, 77, 3, 2, "#ffffff");
+    px(c, 189, 68, 3, 1, b); px(c, 188, 69, 1, 5, b); px(c, 189, 74, 3, 1, b); px(c, 191, 71, 1, 3, b); px(c, 190, 71, 1, 1, b);
+    px(c, 193, 68, 1, 7, b); px(c, 197, 68, 1, 7, b); px(c, 194, 69, 1, 1, b); px(c, 195, 70, 1, 1, b); px(c, 196, 69, 1, 1, b);
+    px(c, 200, 68, 1, 5, b); px(c, 200, 74, 1, 1, b);
+  }
+}
+
 function drawWorker(c, f, t) {
   c.clearRect(0, 0, 320, 180);
   const sipA = (t - fx.sip) / SIP, sipping = sipA >= 0 && sipA < 1;
@@ -618,7 +656,9 @@ function drawWorker(c, f, t) {
   if (waving) armTo(c, 181, 113, 190 + Math.round(Math.sin(waveA * 14) * 3), 88, f.shirt, f.skin);
   else if (hand) armTo(c, 181, 113, hand[0], hand[1], f.shirt, f.skin);
   else { px(c, 178, 110, 8, 9, f.shirt); px(c, 179, 112 + (1 - tap), 6, 3, f.skin); }
-  if (waving) {
+  if (waving && f.face === "trader") {
+    drawTrader(c, f, waveA);
+  } else if (waving) {
     // turned around to say hi
     px(c, 158, 110, 4, 3, f.skin);
     px(c, 152, 86, 16, 6, f.hair); px(c, 152, 86, 2, 12, f.hair); px(c, 166, 86, 2, 12, f.hair);
@@ -643,6 +683,11 @@ function drawWorker(c, f, t) {
     px(c, 152 + hx, 88 + hy, 16, 18, f.hair);
     px(c, 153 + hx, 87 + hy, 14, 1, f.hair);
     px(c, 155 + hx, 89 + hy, 6, 2, "rgba(255,255,255,.14)");
+    if (f.face === "trader") {
+      // messy tufts and glasses arms, visible even from behind
+      [[151, 85, 3, 3], [155, 84, 2, 3], [159, 83, 3, 4], [164, 85, 2, 2], [166, 84, 3, 4]].forEach(([x, y, w, h]) => px(c, x + hx, y + hy, w, h, f.hair));
+      px(c, 149 + hx, 95 + hy, 3, 1, "#1a1a1a"); px(c, 168 + hx, 95 + hy, 3, 1, "#1a1a1a");
+    }
     // monitor glow on the hair
     c.fillStyle = "rgba(150,190,255,.18)"; c.fillRect(152 + hx, 88 + hy, 16, 3);
   }
