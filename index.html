@@ -69,9 +69,10 @@ main {
 .where.public { color: var(--accent); }
 
 .lobby { background: var(--brick); border-inline: 8px solid var(--brick-dark); padding: 6px 6px 0 58px; }
-.lobby canvas, .street { width: 100%; display: block; image-rendering: pixelated; }
-.lobby canvas { aspect-ratio: 128 / 30; }
-.street { aspect-ratio: 160 / 22; width: min(calc(100% + 32px), 700px); }
+.lobby canvas { width: 100%; display: block; image-rendering: pixelated; aspect-ratio: 128 / 30; }
+/* the street runs edge to edge: one canvas pixel = 4 screen pixels */
+.street { display: block; align-self: stretch; width: auto; max-width: none; margin-inline: calc(50% - 50vw); height: 88px; flex-shrink: 0; image-rendering: pixelated; }
+html, body { overflow-x: clip; margin: 0; }
 .howto { max-width: 34rem; margin: 18px 0 32px; color: var(--dim); font-size: .78rem; line-height: 1.6; text-align: center; }
 .howto code { color: var(--accent); }
 
@@ -104,6 +105,16 @@ main {
 #monR { left: 65.625%; top: 32.2%; width: 25%; height: 27.8%; transform: rotateY(-16deg); transform-origin: left center; }
 #monL:hover, #monR:hover, #monL:focus-visible, #monR:focus-visible { transform: rotateY(0deg) scale(1.03); }
 #monC:hover, #monC:focus-visible { transform: scale(1.03); }
+/* invisible click targets over things in the office */
+.hotspot { position: absolute; z-index: 4; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 4px; }
+.hotspot:hover { background: rgba(255, 255, 255, .07); }
+.hotspot:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
+#hsMug { left: 70.3%; top: 56%; width: 4.4%; height: 9%; }
+#hsLamp { left: .5%; top: 29%; width: 6%; height: 54%; }
+#hsPlant { left: 91%; top: 57%; width: 7.5%; height: 27%; }
+#hsMoon { left: 80.6%; top: 6%; width: 5.6%; height: 11%; }
+#hsWorker { left: 43.5%; top: 60.5%; width: 13%; height: 30%; }
+.roominfo .hint { flex-basis: 100%; color: var(--glow); font-size: .75rem; }
 .roominfo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; color: var(--dim); background: var(--brick-dark); border: 2px solid #6b5d8f; padding: 10px 14px; font-size: .8rem; line-height: 1.55; }
 .roominfo p { margin: 0; flex: 1 1 22rem; min-width: 0; }
 .roominfo strong { color: var(--ink); font-weight: 500; }
@@ -147,10 +158,16 @@ main {
       <a class="monitor" id="monC" target="_blank" rel="noopener"><img alt=""><span class="open"></span></a>
       <a class="monitor" id="monR" target="_blank" rel="noopener"><img alt=""><span class="open"></span></a>
       <canvas id="roomFg" width="320" height="180" aria-hidden="true"></canvas>
+      <button class="hotspot" id="hsMug" type="button" aria-label="Have a sip of coffee" title="Coffee"></button>
+      <button class="hotspot" id="hsLamp" type="button" aria-label="Switch the floor lamp on or off" title="Lamp"></button>
+      <button class="hotspot" id="hsPlant" type="button" aria-label="Poke the plant" title="Plant"></button>
+      <button class="hotspot" id="hsMoon" type="button" aria-label="Wish on the moon" title="Moon"></button>
+      <button class="hotspot" id="hsWorker" type="button" aria-label="Say hi to the worker" title="Say hi"></button>
     </div>
     <div class="roominfo">
       <span class="where" id="roomWhere"></span>
       <p id="roomDesc"></p>
+      <p class="hint">Psst: a few things in this office do something when you click them.</p>
     </div>
   </section>
 </main>
@@ -360,16 +377,29 @@ function drawLobby(t) {
   px(c, 39, 17, 7, 7, "#251d40"); px(c, 41, 18, 1, 5, "#ffd36b");
   px(c, 40, 24, 2, 2, "#111"); px(c, 43 + step, 24, 2, 2, "#111");
 }
-const street = document.getElementById("street").getContext("2d");
+const streetEl = document.getElementById("street");
+const street = streetEl.getContext("2d");
+function sizeStreet() { streetEl.width = Math.max(100, Math.ceil(innerWidth / 4)); streetEl.height = 22; }
+const CARS = [
+  { col: "#ff5a6e", speed: 22, lane: 0, off: 0 }, { col: "#4f8cff", speed: 16, lane: 1, off: 90 },
+  { col: "#7cf0c8", speed: 28, lane: 0, off: 170 }, { col: "#ffd36b", speed: 19, lane: 1, off: 260 },
+  { col: "#e46fb0", speed: 25, lane: 0, off: 330 },
+];
 function drawStreet(t) {
-  const c = street;
-  px(c, 0, 0, 160, 5, "#5c5470");
-  px(c, 0, 5, 160, 17, "#1c1a2b");
-  for (let x = 0; x < 160; x += 12) px(c, x, 13, 6, 1, "#d8c35a");
-  [20, 140].forEach(x => px(c, x, 0, 1, 5, "#6b5d8f"));
-  [{ col: "#ff5a6e", speed: 22, y: 7, dir: 1, off: 0 }, { col: "#4f8cff", speed: 16, y: 15, dir: -1, off: 70 }, { col: "#7cf0c8", speed: 28, y: 7, dir: 1, off: 110 }].forEach(car => {
-    let x = ((t * car.speed + car.off) % 200) - 20;
-    if (car.dir < 0) x = 160 - x;
+  const c = street, W = streetEl.width;
+  px(c, 0, 0, W, 5, "#5c5470");
+  px(c, 0, 4, W, 1, "#463f58");
+  px(c, 0, 5, W, 17, "#1c1a2b");
+  for (let x = 0; x < W; x += 12) px(c, x, 13, 6, 1, "#d8c35a");
+  for (let x = 20; x < W; x += 64) { px(c, x, 0, 1, 4, "#6b5d8f"); c.fillStyle = "rgba(255,211,107,.10)"; c.fillRect(x - 4, 5, 9, 4); }
+  // someone out for a late walk
+  const pw = ((t * 6) % (W + 10)) - 5;
+  px(c, pw, 0, 2, 2, "#c68642"); px(c, pw, 2, 2, 1, "#4f8cff"); px(c, pw + (Math.floor(t * 4) % 2), 3, 1, 1, "#111");
+  const span = W + 40;
+  CARS.forEach(c0 => {
+    const car = { col: c0.col, y: c0.lane ? 15 : 7, dir: c0.lane ? -1 : 1 };
+    let x = ((t * c0.speed + c0.off) % span) - 20;
+    if (car.dir < 0) x = W - x;
     px(c, x, car.y + 1, 14, 4, car.col);
     px(c, x + 3, car.y - 1, 8, 2, car.col);
     px(c, x + 4, car.y - 1, 3, 2, "#bfe3ff"); px(c, x + 8, car.y - 1, 2, 2, "#bfe3ff");
@@ -465,6 +495,16 @@ function drawRoomBg(c, f, level, t) {
     }
     b.wins.forEach(([x, y, k, col]) => { if (Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col); });
   });
+  // shooting star after a click on the moon
+  const sa = t - fx.star;
+  if (sa >= 0 && sa < 1.1) {
+    const k = sa / 1.1;
+    for (let i = 0; i < 9; i++) {
+      const kk = Math.max(0, k - i * 0.025);
+      c.fillStyle = `rgba(255,246,207,${1 - i / 9})`;
+      c.fillRect(Math.round(258 - kk * 170), Math.round(22 + kk * 52), i ? 1 : 2, i ? 1 : 2);
+    }
+  }
   // horizon glow and a passing car's lights far below
   c.fillStyle = "rgba(255,180,120,.08)"; c.fillRect(16, 86, 288, 8);
   // glass reflections
@@ -484,9 +524,14 @@ function drawRoomBg(c, f, level, t) {
   px(c, 0, 150, 320, 1, "#4d4066");
   // light spill from the monitors on the wall
   c.fillStyle = "rgba(130,170,255,.07)"; c.fillRect(24, 50, 272, 66);
-  // desk lamp
-  px(c, 36, 112, 14, 3, "#20202c"); px(c, 42, 96, 2, 16, "#3b3b52"); px(c, 36, 92, 14, 5, "#ffd36b");
-  c.fillStyle = "rgba(255,211,107,.10)"; c.beginPath(); c.moveTo(36, 97); c.lineTo(50, 97); c.lineTo(64, 116); c.lineTo(24, 116); c.fill();
+  // floor lamp in the left corner (click to switch it)
+  px(c, 9, 62, 2, 85, "#3b3b52"); px(c, 4, 146, 12, 3, "#20202c");
+  px(c, 5, 53, 10, 1, fx.lampOn ? "#ffe9a8" : "#5a4d7c");
+  px(c, 3, 54, 14, 9, fx.lampOn ? "#ffd36b" : "#6b5d8f");
+  if (fx.lampOn) {
+    c.fillStyle = "rgba(255,211,107,.16)"; c.fillRect(0, 48, 22, 20);
+    c.fillStyle = "rgba(255,211,107,.09)"; c.beginPath(); c.moveTo(3, 63); c.lineTo(17, 63); c.lineTo(44, 150); c.lineTo(0, 150); c.lineTo(0, 80); c.fill();
+  }
   // monitor stands
   [[70, 108], [160, 106], [250, 108]].forEach(([cx, by]) => { px(c, cx - 2, by, 4, 115 - by, "#20202c"); px(c, cx - 9, 113, 18, 3, "#20202c"); });
   // desk
@@ -497,41 +542,112 @@ function drawRoomBg(c, f, level, t) {
   px(c, 40, 128, 60, 16, "#56381f"); px(c, 220, 128, 60, 16, "#56381f");
   px(c, 68, 135, 6, 2, "#c9a26b"); px(c, 246, 135, 6, 2, "#c9a26b");
   // plant in the corner
+  const wa = t - fx.wiggle, poked = wa >= 0 && wa < 1.2;
+  const wob = poked ? Math.round(Math.sin(wa * 25) * 2 * (1 - wa / 1.2)) : 0;
   px(c, 296, 132, 14, 18, "#9c5b3c"); px(c, 294, 130, 18, 3, "#b8704c");
-  [[298, 112, 3, 18], [303, 106, 3, 24], [307, 114, 3, 16], [294, 116, 3, 10], [310, 118, 3, 8]].forEach(([x, y, w, h], i) => px(c, x, y, w, h, i % 2 ? "#2f8f55" : "#3fae6a"));
+  [[298, 112, 3, 18], [303, 106, 3, 24], [307, 114, 3, 16], [294, 116, 3, 10], [310, 118, 3, 8]].forEach(([x, y, w, h], i) => px(c, x + (i % 2 ? wob : -wob), y, w, h, i % 2 ? "#2f8f55" : "#3fae6a"));
+  if (poked) px(c, 300 + wa * 8, 108 + wa * 34, 2, 1, "#4cc47a"); // a leaf drifts down
+  // lamp off: the room goes dark, the city and the screens keep glowing
+  if (!fx.lampOn) {
+    c.fillStyle = "rgba(6,6,24,.5)";
+    c.fillRect(0, 0, 320, 10); c.fillRect(0, 94, 320, 86); c.fillRect(0, 10, 16, 84); c.fillRect(304, 10, 16, 84);
+    c.fillStyle = "rgba(130,170,255,.12)"; c.fillRect(28, 112, 264, 10);
+  }
+}
+
+// ----- little things to click in the office -----
+const fx = { sip: -99, wave: -99, wiggle: -99, star: -99, lampOn: true };
+const SIP = 2.6, WAVE = 2.2;
+const ease = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+function armTo(c, x0, y0, x1, y1, shirt, skin) {
+  x1 = Math.round(x1); y1 = Math.round(y1);
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
+  for (let i = 0; i <= steps; i++) { const k = i / steps; px(c, Math.round(x0 + (x1 - x0) * k) - 2, Math.round(y0 + (y1 - y0) * k) - 2, 5, 5, shirt); }
+  px(c, x1 - 2, y1 - 1, 5, 4, skin);
+}
+function drawMug(c, x, y, tilt) {
+  x = Math.round(x); y = Math.round(y);
+  if (tilt) { px(c, x, y + 1, 7, 8, "#ece9ff"); px(c, x - 1, y, 4, 2, "#ece9ff"); px(c, x + 7, y + 3, 2, 4, "#ece9ff"); }
+  else { px(c, x, y, 7, 9, "#ece9ff"); px(c, x + 7, y + 2, 2, 4, "#ece9ff"); px(c, x + 1, y + 1, 5, 1, "#6b3e1f"); }
+}
+function heart(c, x, y) {
+  x = Math.round(x); y = Math.round(y); const h = "#ff6b9a";
+  px(c, x, y, 2, 1, h); px(c, x + 3, y, 2, 1, h); px(c, x - 1, y + 1, 7, 1, h); px(c, x, y + 2, 5, 1, h); px(c, x + 1, y + 3, 3, 1, h); px(c, x + 2, y + 4, 1, 1, h);
 }
 
 function drawWorker(c, f, t) {
   c.clearRect(0, 0, 320, 180);
-  const look = [0, -1, 0, 1][Math.floor(t / 3.2) % 4];
+  const sipA = (t - fx.sip) / SIP, sipping = sipA >= 0 && sipA < 1;
+  const waveA = t - fx.wave, waving = waveA >= 0 && waveA < WAVE;
+  const look = sipping ? 1 : [0, -1, 0, 1][Math.floor(t / 3.2) % 4];
   const hx = look * 3;
   const tap = Math.floor(t * (f.task === "quotes" || f.task === "vetter" ? 7 : 5)) % 2;
   // keyboard and mouse
   px(c, 134, 113, 52, 4, "#cfd3e6");
   for (let k = 0; k < 12; k++) px(c, 137 + k * 4, 114, 2, 1, "#9aa0bd");
   px(c, 194, 113, 5, 4, "#cfd3e6");
-  // mug with steam
-  px(c, 228, 106, 7, 9, "#ece9ff"); px(c, 235, 108, 2, 4, "#ece9ff"); px(c, 229, 107, 5, 1, "#6b3e1f");
-  for (let i = 0; i < 3; i++) {
-    const s = (t * 5 + i * 3) % 9;
-    c.fillStyle = "rgba(255,255,255," + (0.45 - s / 20) + ")";
-    c.fillRect(230 + ((Math.floor(s) + i) % 3), 104 - s, 1, 1);
+  // coffee: reach for the mug, lift it, sip, put it back
+  const REST = [228, 106], LIP = [170, 91], GRIP = [237, 111], HAND = [181, 113];
+  let mug = REST, hand = null, tilt = false;
+  if (sipping) {
+    const a = sipA;
+    if (a < .18) hand = mix(HAND, GRIP, ease(a / .18));
+    else if (a < .4) mug = mix(REST, LIP, ease((a - .18) / .22));
+    else if (a < .7) { mug = LIP; tilt = true; }
+    else if (a < .9) mug = mix(LIP, REST, ease((a - .7) / .2));
+    else hand = mix(GRIP, HAND, ease((a - .9) / .1));
+    if (!hand) hand = [mug[0] + 9, mug[1] + 5];
+  }
+  const held = sipping && mug !== REST;
+  if (!held) {
+    drawMug(c, REST[0], REST[1], false);
+    if (!sipping) for (let i = 0; i < 3; i++) {
+      const s = (t * 5 + i * 3) % 9;
+      c.fillStyle = "rgba(255,255,255," + (0.45 - s / 20) + ")";
+      c.fillRect(230 + ((Math.floor(s) + i) % 3), 104 - s, 1, 1);
+    }
   }
   drawDeskProp(c, f.task, t);
   // torso and arms
   px(c, 140, 110, 40, 22, f.shirt);
   px(c, 140, 110, 40, 2, "rgba(255,255,255,.15)");
-  px(c, 158, 112, 4, 18, "rgba(0,0,0,.12)");
-  px(c, 134, 110, 8, 9, f.shirt); px(c, 178, 110, 8, 9, f.shirt);
-  px(c, 135, 112 + tap, 6, 3, f.skin); px(c, 179, 112 + (1 - tap), 6, 3, f.skin);
-  // neck and head (back view)
-  px(c, 155 + (hx >> 1), 105, 10, 6, f.skin);
-  px(c, 150 + hx, 96, 2, 6, f.skin); px(c, 168 + hx, 96, 2, 6, f.skin);
-  px(c, 152 + hx, 88, 16, 18, f.hair);
-  px(c, 153 + hx, 87, 14, 1, f.hair);
-  px(c, 155 + hx, 89, 6, 2, "rgba(255,255,255,.14)");
-  // monitor glow on the hair
-  c.fillStyle = "rgba(150,190,255,.18)"; c.fillRect(152 + hx, 88, 16, 3);
+  if (!waving) px(c, 158, 112, 4, 18, "rgba(0,0,0,.12)");
+  px(c, 134, 110, 8, 9, f.shirt);
+  px(c, 135, 112 + tap, 6, 3, f.skin);
+  if (waving) armTo(c, 181, 113, 190 + Math.round(Math.sin(waveA * 14) * 3), 88, f.shirt, f.skin);
+  else if (hand) armTo(c, 181, 113, hand[0], hand[1], f.shirt, f.skin);
+  else { px(c, 178, 110, 8, 9, f.shirt); px(c, 179, 112 + (1 - tap), 6, 3, f.skin); }
+  if (waving) {
+    // turned around to say hi
+    px(c, 158, 110, 4, 3, f.skin);
+    px(c, 152, 86, 16, 6, f.hair); px(c, 152, 86, 2, 12, f.hair); px(c, 166, 86, 2, 12, f.hair);
+    px(c, 154, 90, 12, 15, f.skin);
+    px(c, 154, 89, 12, 2, f.hair);
+    const blink = Math.floor(waveA * 3) % 5 === 4;
+    px(c, 157, 95, 2, blink ? 1 : 2, "#1a1a1a"); px(c, 162, 95, 2, blink ? 1 : 2, "#1a1a1a");
+    px(c, 155, 99, 2, 1, "rgba(255,110,110,.5)"); px(c, 164, 99, 2, 1, "rgba(255,110,110,.5)");
+    px(c, 157, 101, 6, 1, "#7a3b2a"); px(c, 156, 100, 1, 1, "#7a3b2a"); px(c, 163, 100, 1, 1, "#7a3b2a");
+    if (waveA < 1.9) {
+      const ink = "#251d40";
+      px(c, 188, 66, 17, 11, "#ffffff"); px(c, 190, 77, 3, 2, "#ffffff");
+      px(c, 191, 68, 1, 7, ink); px(c, 194, 68, 1, 7, ink); px(c, 192, 71, 2, 1, ink);
+      px(c, 197, 68, 1, 7, ink);
+      px(c, 200, 68, 1, 5, ink); px(c, 200, 74, 1, 1, ink);
+    }
+  } else {
+    // neck and head (back view); tips back a little while drinking
+    const hy = tilt ? -1 : 0;
+    px(c, 155 + (hx >> 1), 105, 10, 6, f.skin);
+    px(c, 150 + hx, 96 + hy, 2, 6, f.skin); px(c, 168 + hx, 96 + hy, 2, 6, f.skin);
+    px(c, 152 + hx, 88 + hy, 16, 18, f.hair);
+    px(c, 153 + hx, 87 + hy, 14, 1, f.hair);
+    px(c, 155 + hx, 89 + hy, 6, 2, "rgba(255,255,255,.14)");
+    // monitor glow on the hair
+    c.fillStyle = "rgba(150,190,255,.18)"; c.fillRect(152 + hx, 88 + hy, 16, 3);
+  }
+  if (held) drawMug(c, mug[0], mug[1], tilt);
+  if (sipping && sipA > .72) heart(c, 178, 84 - (sipA - .72) * 25);
   // chair back in front of the worker
   px(c, 143, 124, 34, 28, "#33334a");
   px(c, 144, 123, 32, 1, "#33334a");
@@ -540,6 +656,11 @@ function drawWorker(c, f, t) {
   px(c, 158, 152, 4, 10, "#55556b");
   px(c, 142, 162, 36, 2, "#55556b");
   [142, 158, 175].forEach(x => px(c, x, 164, 3, 2, "#15151f"));
+  if (!fx.lampOn) {
+    c.globalCompositeOperation = "source-atop";
+    c.fillStyle = "rgba(6,6,24,.45)"; c.fillRect(0, 0, 320, 180);
+    c.globalCompositeOperation = "source-over";
+  }
 }
 
 function drawDeskProp(c, task, t) {
@@ -617,17 +738,30 @@ function renderAt(t) {
     drawWorker(roomFg, f, t);
   }
 }
-function renderNow() { renderAt(reduceMotion ? 4 : performance.now() / 1000); }
+const nowS = () => performance.now() / 1000;
+const busyUntil = () => Math.max(fx.sip + SIP, fx.wave + WAVE, fx.wiggle + 1.2, fx.star + 1.1);
+function renderNow() { renderAt(reduceMotion && nowS() >= busyUntil() ? 4 : nowS()); }
+let looping = false;
 function frame(now) {
-  if (now - last > 80) { last = now; renderAt(now / 1000); }
-  requestAnimationFrame(frame);
+  if (now - last > 80) { last = now; renderNow(); }
+  // with reduced motion the room only animates while a clicked effect plays
+  if (!reduceMotion || nowS() < busyUntil()) requestAnimationFrame(frame);
+  else { looping = false; renderNow(); }
 }
+function wake() { if (!looping) { looping = true; requestAnimationFrame(frame); } renderNow(); }
+const onClick = (id, fn) => document.getElementById(id).addEventListener("click", () => { fn(nowS()); wake(); });
+onClick("hsMug", t => { if (t - fx.sip > SIP) fx.sip = t; });
+onClick("hsWorker", t => { if (t - fx.wave > WAVE && t - fx.sip > SIP) fx.wave = t; });
+onClick("hsPlant", t => { fx.wiggle = t; });
+onClick("hsMoon", t => { if (t - fx.star > 1.1) fx.star = t; });
+onClick("hsLamp", () => { fx.lampOn = !fx.lampOn; });
+sizeStreet();
 buildSky();
-addEventListener("resize", () => { buildSky(); renderNow(); });
+addEventListener("resize", () => { buildSky(); sizeStreet(); renderNow(); });
 showFromHash();
 if (reduceMotion) {
   // one still frame of the tower too, so every floor has a picture
   cells.forEach(r => drawCell(r.c, r.f, 4 + r.phase)); drawLobby(4); drawStreet(4);
   renderNow();
-} else requestAnimationFrame(frame);
+} else wake();
 </script>
