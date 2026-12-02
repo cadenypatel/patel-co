@@ -47,7 +47,7 @@ main {
 
 /* floors */
 .floor {
-  display: grid; grid-template-columns: 52px minmax(0, 1fr);
+  display: block;
   background: var(--brick); border: 0; border-inline: 8px solid var(--brick-dark);
   border-bottom: 4px solid var(--brick-dark);
   color: var(--ink); text-decoration: none; font: inherit; text-align: left; padding: 0; cursor: pointer; width: 100%;
@@ -68,7 +68,16 @@ main {
 .where { order: 4; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; color: var(--dim); }
 .where.public { color: var(--accent); }
 
-.lobby { background: var(--brick); border-inline: 8px solid var(--brick-dark); padding: 6px 6px 0 58px; }
+/* outside of the building: a row of windows per floor, with a tenant sign on the ledge below */
+.facade { display: block; width: 100%; aspect-ratio: 128 / 28; image-rendering: pixelated; transition: filter .15s; }
+.floor:hover .facade, .floor:focus-visible .facade { filter: brightness(1.2); }
+.ledge { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; background: var(--brick-dark); border-top: 2px solid rgba(255, 255, 255, .07); padding: 5px 10px; font-size: .72rem; min-width: 0; }
+.ledge .lvl { font-family: var(--font-display); font-weight: 700; color: var(--glow); }
+.ledge .name { font-family: var(--font-display); font-weight: 500; font-size: .92rem; min-width: 0; }
+.ledge .where { order: 0; }
+.ledge .go { margin-left: auto; color: var(--dim); white-space: nowrap; }
+.floor:hover .ledge .go, .floor:focus-visible .ledge .go { color: var(--accent); }
+.lobby { background: var(--brick); border-inline: 8px solid var(--brick-dark); padding: 6px 6px 0; }
 .lobby canvas { width: 100%; display: block; image-rendering: pixelated; aspect-ratio: 128 / 30; }
 /* the street runs edge to edge: one canvas pixel = 4 screen pixels */
 .street { display: block; align-self: stretch; width: auto; max-width: none; margin-inline: calc(50% - 50vw); height: 88px; flex-shrink: 0; image-rendering: pixelated; }
@@ -140,7 +149,7 @@ body[data-space] .intro h1 { text-shadow: 0 0 18px rgba(159, 232, 255, .4); }
 @media (max-width: 420px) {
   .floor { grid-template-columns: 36px minmax(0, 1fr); border-inline-width: 5px; }
   .level { font-size: 1rem; }
-  .lobby { padding-left: 42px; border-inline-width: 5px; }
+  .lobby { border-inline-width: 5px; }
 }
 @media (prefers-reduced-motion: reduce) { .antenna::before { animation: none; } .monitor { transition: none; } }
 </style>
@@ -225,13 +234,10 @@ FLOORS.forEach((f, i) => {
   b.type = "button";
   b.className = "floor";
   b.innerHTML = `
-    <div class="level">${levelOf(i)}F</div>
-    <div class="cell">
-      <canvas width="128" height="36"></canvas>
-      <div class="plate"><span class="name"></span><span class="go">Enter office &rarr;</span><span class="desc"></span><span class="where"></span></div>
-    </div>`;
+    <canvas class="facade" width="128" height="28"></canvas>
+    <div class="ledge"><span class="lvl">${levelOf(i)}F</span><span class="name"></span><span class="where"></span><span class="go">Enter office &rarr;</span></div>`;
   b.querySelector(".name").textContent = f.name;
-  b.querySelector(".desc").textContent = f.desc;
+  b.title = f.desc;
   const w = b.querySelector(".where");
   w.textContent = f.where === "public" ? "Public site" : "On this PC";
   if (f.where === "public") w.classList.add("public");
@@ -249,7 +255,59 @@ function disc(c, cx, cy, r, col) {
 function rand(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const UP = "#5ee08a", DOWN = "#ff5a6e";
 
-// ----- small floor cells in the tower -----
+// ----- the building from outside: one row of windows per floor -----
+const WINDOWS = 7, WORK_WINDOW = 3;
+const winX = i => 6 + i * 17; // 7 panes, 14 wide, 3 apart, centred in 128
+const GLOW = { quotes: "#5ee08a", managers: "#4f8cff", dcf: "#7cf0c8", vetter: "#5ee08a" };
+function glare(c, x, y, w, h) {
+  c.fillStyle = "rgba(255,255,255,.08)";
+  c.beginPath(); c.moveTo(x + 4, y); c.lineTo(x + 8, y); c.lineTo(x + 2, y + h); c.lineTo(x, y + h); c.lineTo(x, y + h - 4); c.fill();
+}
+function drawWorkerWindow(c, f, t, x, y, w, h) {
+  // our worker at their desk, seen through the glass
+  px(c, x, y, w, h, f.wall);
+  px(c, x, y + h - 4, w, 4, "#2a2238");
+  px(c, x + 5, y, 4, 1, "#ffd36b");
+  c.fillStyle = "rgba(255,211,107,.12)"; c.fillRect(x + 3, y + 1, 8, h - 5);
+  px(c, x + 2, y + 9, 2, 6, "#3b3b52"); px(c, x + 2, y + 14, 5, 1, "#3b3b52"); // chair
+  px(c, x + 5, y + 12, 9, 1, "#8a5a3b"); px(c, x + 12, y + 13, 1, 2, "#5e3c27"); // desk
+  const glow = GLOW[f.task] || "#7cf0c8";
+  px(c, x + 9, y + 7, 5, 5, "#20202c"); px(c, x + 10, y + 8, 3, 3, Math.floor(t * 3) % 5 ? glow : "#ffffff"); px(c, x + 11, y + 12, 1, 0, "#20202c");
+  c.fillStyle = "rgba(124,240,200,.10)"; c.fillRect(x + 6, y + 6, 3, 6); // screen light on the worker
+  px(c, x + 3, y + 9, 3, 4, f.shirt); // torso
+  px(c, x + 3, y + 6, 3, 3, f.skin); px(c, x + 3, y + 6, 3, 1, f.hair); px(c, x + 3, y + 6, 1, 2, f.hair); // head
+  px(c, x + 5, y + 7, 1, 1, "#1a1a1a"); // eye, looking at the screen
+  px(c, x + 6, y + 10 + (Math.floor(t * 6) % 2), 2, 1, f.skin); // typing hands
+  px(c, x + 4, y + 13, 3, 1, "#2d3047"); px(c, x + 6, y + 13, 1, 2, "#2d3047"); // legs
+  glare(c, x, y, w, h);
+}
+function drawFacade(c, f, t, idx) {
+  const stone = space ? "#3a4157" : "#4a3f66", frame = space ? "#596384" : "#6b5d8f", sill = space ? "#2a3044" : "#33294d";
+  px(c, 0, 0, 128, 28, stone);
+  for (let x = 2; x < 128; x += 17) px(c, x, 0, 1, 24, "rgba(0,0,0,.12)"); // stone joints between bays
+  px(c, 0, 24, 128, 4, sill); px(c, 0, 24, 128, 1, frame);
+  const r = rand(97 + idx * 31);
+  for (let i = 0; i < WINDOWS; i++) {
+    const x = winX(i), y = 3, w = 14, h = 19;
+    px(c, x - 1, y - 1, w + 2, h + 2, frame);
+    if (i === WORK_WINDOW) { drawWorkerWindow(c, f, t, x, y, w, h); continue; }
+    const lit = r() < 0.45, blinds = r() < 0.4, prop = r();
+    if (lit) {
+      px(c, x, y, w, h, space ? "#6fc6d8" : "#e8b85e");
+      px(c, x, y + h - 5, w, 5, space ? "#3f8798" : "#b98a3e"); // desks and floor
+      if (prop < .3) { px(c, x + 2, y + 9, 3, 5, "#2f8f55"); px(c, x + 2, y + 13, 3, 2, "#9c5b3c"); } // plant
+      else if (prop < .55) px(c, x + 8, y + 9, 4, 3, "#2c2a3e"); // an empty desk's monitor
+      if (blinds) for (let yy = 1; yy < h; yy += 2) px(c, x, y + yy, w, 1, "rgba(0,0,0,.22)");
+    } else {
+      px(c, x, y, w, h, space ? "#0d1422" : "#1b2347");
+      if (prop < .2) px(c, x + 9, y + 10, 2, 1, "#ff5a6e"); // a standby light left on
+    }
+    px(c, x + 7, y, 1, h, frame); px(c, x, y + 6, w, 1, frame); // mullion and transom
+    glare(c, x, y, w, h);
+  }
+}
+
+// ----- small floor cells in the tower (earlier cutaway look, kept for reference) -----
 function drawCell(c, f, t) {
   px(c, 0, 0, 128, 36, f.wall);
   px(c, 0, 25, 128, 1, "rgba(0,0,0,.25)");
@@ -1185,7 +1243,7 @@ let last = 0;
 function renderAt(t) {
   drawSky(t);
   if (current === null) {
-    cells.forEach(r => drawCell(r.c, r.f, t + r.phase));
+    cells.forEach((r, i) => drawFacade(r.c, r.f, t + r.phase, i));
     drawLobby(t); drawStreet(t);
   } else {
     const f = FLOORS[current];
@@ -1223,7 +1281,7 @@ showFromHash();
 try { if (localStorage.getItem(SPACE_KEY) === "1") setSpace(true); } catch (e) {} // remember the last theme
 if (reduceMotion) {
   // one still frame of the tower too, so every floor has a picture
-  cells.forEach(r => drawCell(r.c, r.f, 4 + r.phase)); drawLobby(4); drawStreet(4);
+  cells.forEach((r, i) => drawFacade(r.c, r.f, 4 + r.phase, i)); drawLobby(4); drawStreet(4);
   renderNow();
 } else wake();
 </script>
