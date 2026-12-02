@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Patel Co. Tower</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a pixel-art tower over a live night skyline; each floor opens an office room whose monitors link to the real site. */
+:root {
+  --sky: #0b1026;
+  --ink: #ece9ff;
+  --dim: #9a9ccf;
+  --brick: #3b2f5e;
+  --brick-dark: #251d40;
+  --glow: #ffd36b;
+  --accent: #7cf0c8;
+  --font-display: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--sky); color: var(--ink); }
+[hidden] { display: none !important; }
+body { font-family: var(--font-mono); min-height: 100%; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; image-rendering: pixelated; }
+main {
+  position: relative; z-index: 1;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 0;
+  display: flex; flex-direction: column; align-items: center;
+}
+.intro { text-align: center; max-width: 34rem; display: grid; gap: 6px; margin-bottom: 22px; }
+.intro h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.8rem, 6vw, 2.6rem); margin: 0; letter-spacing: .02em; text-wrap: balance; color: var(--ink); text-shadow: 0 0 18px rgba(255, 211, 107, .35); }
+.intro p { margin: 0; color: var(--dim); font-size: .85rem; line-height: 1.5; }
+
+#towerView { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.tower { width: min(100%, 560px); display: flex; flex-direction: column; }
+
+/* roof */
+.roof { position: relative; display: flex; justify-content: center; padding-top: 46px; }
+.antenna { position: absolute; top: 0; left: 50%; width: 4px; height: 46px; background: #6b5d8f; transform: translateX(-50%); }
+.antenna::before { content: ""; position: absolute; top: -6px; left: -3px; width: 10px; height: 10px; background: #ff5a6e; box-shadow: 0 0 14px 4px rgba(255, 90, 110, .7); animation: blink 1.6s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .15; box-shadow: none; } }
+.sign { font-family: var(--font-display); font-weight: 700; font-size: clamp(1rem, 4vw, 1.4rem); letter-spacing: .12em; color: var(--glow); background: var(--brick-dark); border: 3px solid #6b5d8f; padding: 6px 16px; text-shadow: 0 0 10px rgba(255, 211, 107, .8); }
+.parapet { height: 10px; background: repeating-linear-gradient(90deg, var(--brick-dark) 0 14px, #6b5d8f 14px 16px); border-top: 3px solid #6b5d8f; }
+
+/* floors */
+.floor {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr);
+  background: var(--brick); border: 0; border-inline: 8px solid var(--brick-dark);
+  border-bottom: 4px solid var(--brick-dark);
+  color: var(--ink); text-decoration: none; font: inherit; text-align: left; padding: 0; cursor: pointer; width: 100%;
+  transition: background .15s;
+}
+.floor:hover { background: #4a3b75; }
+.floor:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.level { display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; color: var(--dim); border-right: 4px solid var(--brick-dark); }
+.floor:hover .level { color: var(--accent); }
+.cell { padding: 6px; display: grid; gap: 6px; min-width: 0; }
+.cell canvas { width: 100%; aspect-ratio: 128 / 36; display: block; image-rendering: pixelated; border: 3px solid #1a1430; background: #1a1430; transition: filter .15s; }
+.floor:hover canvas { filter: brightness(1.18); }
+.plate { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-inline: 2px; }
+.plate .name { font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; }
+.plate .desc { color: var(--dim); font-size: .75rem; flex-basis: 100%; order: 3; }
+.plate .go { font-size: .72rem; color: var(--dim); white-space: nowrap; }
+.floor:hover .go, .floor:focus-visible .go { color: var(--accent); }
+.where { order: 4; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; color: var(--dim); }
+.where.public { color: var(--accent); }
+
+.lobby { background: var(--brick); border-inline: 8px solid var(--brick-dark); padding: 6px 6px 0 58px; }
+.lobby canvas, .street { width: 100%; display: block; image-rendering: pixelated; }
+.lobby canvas { aspect-ratio: 128 / 30; }
+.street { aspect-ratio: 160 / 22; width: min(calc(100% + 32px), 700px); }
+.howto { max-width: 34rem; margin: 18px 0 32px; color: var(--dim); font-size: .78rem; line-height: 1.6; text-align: center; }
+.howto code { color: var(--accent); }
+
+/* office room */
+#roomView { width: min(100%, 1100px); display: grid; gap: 14px; padding-bottom: 32px; }
+.roombar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.roombar h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(1.2rem, 3.6vw, 1.7rem); flex: 1 1 auto; min-width: 0; text-wrap: balance; }
+.roombar h2 span { color: var(--glow); margin-right: 8px; }
+.btn { font: inherit; font-size: .8rem; color: var(--ink); background: var(--brick-dark); border: 2px solid #6b5d8f; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: .35; cursor: default; border-color: #6b5d8f; color: var(--ink); }
+.scene { position: relative; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border: 4px solid var(--brick-dark); background: #120e24; overflow: hidden; perspective: 900px; }
+.scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+#roomFg { pointer-events: none; z-index: 3; }
+.monitor {
+  position: absolute; z-index: 2; display: block;
+  background: #15151f; padding: .55%; border-radius: 3px;
+  box-shadow: 0 0 0 2px #0c0c14, 0 0 28px rgba(130, 170, 255, .28);
+  transition: transform .2s, box-shadow .2s; cursor: pointer;
+}
+.monitor img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; border-radius: 1px; filter: brightness(.92) saturate(.95); }
+.monitor::after { content: ""; position: absolute; inset: .55%; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px), linear-gradient(120deg, rgba(255,255,255,.10), transparent 40%); }
+.monitor .open { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); font-size: clamp(.55rem, 1.3vw, .8rem); font-weight: 500; white-space: nowrap; background: var(--brick-dark); color: var(--accent); border: 2px solid var(--accent); padding: 2px 8px; opacity: 0; transition: opacity .15s; z-index: 1; }
+.monitor:hover, .monitor:focus-visible { box-shadow: 0 0 0 3px var(--accent), 0 0 40px rgba(124, 240, 200, .5); outline: none; }
+.monitor:hover .open, .monitor:focus-visible .open { opacity: 1; }
+.monitor:hover img { filter: none; }
+#monL { left: 9.375%; top: 32.2%; width: 25%; height: 27.8%; transform: rotateY(16deg); transform-origin: right center; }
+#monC { left: 36.875%; top: 30%; width: 26.25%; height: 28.9%; }
+#monR { left: 65.625%; top: 32.2%; width: 25%; height: 27.8%; transform: rotateY(-16deg); transform-origin: left center; }
+#monL:hover, #monR:hover, #monL:focus-visible, #monR:focus-visible { transform: rotateY(0deg) scale(1.03); }
+#monC:hover, #monC:focus-visible { transform: scale(1.03); }
+.roominfo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; color: var(--dim); background: var(--brick-dark); border: 2px solid #6b5d8f; padding: 10px 14px; font-size: .8rem; line-height: 1.55; }
+.roominfo p { margin: 0; flex: 1 1 22rem; min-width: 0; }
+.roominfo strong { color: var(--ink); font-weight: 500; }
+.roominfo a { color: var(--accent); }
+
+@media (max-width: 420px) {
+  .floor { grid-template-columns: 36px minmax(0, 1fr); border-inline-width: 5px; }
+  .level { font-size: 1rem; }
+  .lobby { padding-left: 42px; border-inline-width: 5px; }
+}
+@media (prefers-reduced-motion: reduce) { .antenna::before { animation: none; } .monitor { transition: none; } }
+</style>
+
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+  <div id="towerView">
+    <div class="intro">
+      <h1>Patel Co.</h1>
+      <p>Every floor is one of our sites. Click a floor to step into its office, then click a screen to open the site.</p>
+    </div>
+    <div class="tower">
+      <div class="roof"><div class="antenna"></div><div class="sign">PATEL CO.</div></div>
+      <div class="parapet"></div>
+      <div id="floors"></div>
+      <div class="lobby"><canvas id="lobby" width="128" height="30" aria-label="Lobby"></canvas></div>
+    </div>
+    <canvas class="street" id="street" width="160" height="22" aria-hidden="true"></canvas>
+    <p class="howto">Floors marked <strong>On this PC</strong> open only on the computer where that app is running, so start it first. To add a site, add an entry to <code>FLOORS</code> in the page source.</p>
+  </div>
+
+  <section id="roomView" hidden aria-live="polite">
+    <div class="roombar">
+      <button class="btn" id="backBtn" type="button">&larr; Back to tower</button>
+      <h2 id="roomTitle"></h2>
+      <button class="btn" id="upBtn" type="button">Up a floor &uarr;</button>
+      <button class="btn" id="downBtn" type="button">Down a floor &darr;</button>
+    </div>
+    <div class="scene">
+      <canvas id="roomBg" width="320" height="180" aria-hidden="true"></canvas>
+      <a class="monitor" id="monL" target="_blank" rel="noopener"><img alt=""><span class="open"></span></a>
+      <a class="monitor" id="monC" target="_blank" rel="noopener"><img alt=""><span class="open"></span></a>
+      <a class="monitor" id="monR" target="_blank" rel="noopener"><img alt=""><span class="open"></span></a>
+      <canvas id="roomFg" width="320" height="180" aria-hidden="true"></canvas>
+    </div>
+    <div class="roominfo">
+      <span class="where" id="roomWhere"></span>
+      <p id="roomDesc"></p>
+    </div>
+  </section>
+</main>
+
+<script>
+// ===== Edit this list: one entry per floor, top floor first. =====
+const FLOORS = [
+  { id: "covered-call-vetter", name: "Covered Call Vetter", desc: "Scores every expiration on the option chain and picks the strike to sell.",
+    url: "http://localhost:8765", where: "local", task: "vetter", shirt: "#e46fb0", hair: "#d9a441", skin: "#ffdbac", wall: "#41304f",
+    screens: ["screens/vetter-b.jpg", "screens/vetter-a.jpg", "screens/vetter-c.jpg"],
+    note: "The screens show the Vetter's built-in demo data for NVDA. Start it with start.bat before clicking." },
+  { id: "manager-tracker", name: "Large Cap Equity Manager Tracker", desc: "Volatility, beta and shock-day behavior for eight large cap SMA managers.",
+    url: "https://cadenypatel.github.io/External-Manager/", where: "public", task: "managers", shirt: "#ff8a5b", hair: "#6b3e1f", skin: "#f1c27d", wall: "#3a2f55",
+    screens: ["screens/managers-b.jpg", "screens/managers-a.jpg", "screens/managers-c.jpg"],
+    note: "The screens show the public site as of Dec 1, 2026." },
+  { id: "equity-tracker", name: "Equity Tracker", desc: "LSEG watchlist with live quotes, fair value and downside risk.",
+    url: "http://equitytracker.localhost", where: "local", task: "quotes", shirt: "#4f8cff", hair: "#2b1b0f", skin: "#c68642", wall: "#2c3a5e",
+    screens: ["screens/equity-b.jpg", "screens/equity-a.jpg", "screens/equity-c.jpg"],
+    note: "The screens show the real page layout filled with sample rows, not your watchlist. It opens while the tracker is running on this PC." },
+  { id: "dcf-calculator", name: "DCF Calculator", desc: "WACC, historical analysis and a full DCF valuation for any ticker.",
+    url: "https://pateldcf.streamlit.app/", where: "public", task: "dcf", shirt: "#7cf0c8", hair: "#111111", skin: "#e0ac69", wall: "#2f4250",
+    screens: ["screens/dcf-b.jpg", "screens/dcf-a.jpg", "screens/dcf-c.jpg"],
+    note: "Streamlit puts the app to sleep when nobody uses it, so the first visit can take a minute to wake up." },
+];
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const floorsEl = document.getElementById("floors");
+const cells = [];
+const levelOf = i => FLOORS.length - i + 1;
+const hostOf = url => { try { const u = new URL(url); return u.host + (u.pathname !== "/" ? u.pathname : ""); } catch (e) { return url; } };
+
+FLOORS.forEach((f, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "floor";
+  b.innerHTML = `
+    <div class="level">${levelOf(i)}F</div>
+    <div class="cell">
+      <canvas width="128" height="36"></canvas>
+      <div class="plate"><span class="name"></span><span class="go">Enter office &rarr;</span><span class="desc"></span><span class="where"></span></div>
+    </div>`;
+  b.querySelector(".name").textContent = f.name;
+  b.querySelector(".desc").textContent = f.desc;
+  const w = b.querySelector(".where");
+  w.textContent = f.where === "public" ? "Public site" : "On this PC";
+  if (f.where === "public") w.classList.add("public");
+  b.setAttribute("aria-label", `Floor ${levelOf(i)}: ${f.name}. Enter the office.`);
+  b.addEventListener("click", () => { location.hash = f.id; });
+  floorsEl.appendChild(b);
+  cells.push({ c: b.querySelector("canvas").getContext("2d"), f, phase: i * 1.37 });
+});
+
+function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x | 0, y | 0, w, h); }
+function disc(c, cx, cy, r, col) {
+  c.fillStyle = col;
+  for (let y = -r; y <= r; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); c.fillRect(cx - w, cy + y, w * 2 + 1, 1); }
+}
+function rand(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+const UP = "#5ee08a", DOWN = "#ff5a6e";
+
+// ----- small floor cells in the tower -----
+function drawCell(c, f, t) {
+  px(c, 0, 0, 128, 36, f.wall);
+  px(c, 0, 25, 128, 1, "rgba(0,0,0,.25)");
+  px(c, 0, 30, 128, 6, "#2a2238");
+  px(c, 0, 30, 128, 1, "#4d4066");
+  px(c, 95, 4, 26, 18, "#6b5d8f");
+  px(c, 96, 5, 24, 16, "#141a3f");
+  [[97, 14, 4], [102, 11, 3], [106, 15, 5], [112, 9, 4], [117, 13, 3]].forEach(([x, y, w]) => px(c, x, y, w, 21 - y, "#0a0d24"));
+  if (Math.floor(t * 2) % 3) px(c, 101, 7, 1, 1, "#ffffff");
+  px(c, 108, 6, 2, 2, "#fff6cf");
+  px(c, 107, 12, 1, 4, "#6b5d8f");
+  px(c, 64, 0, 1, 3, "#6b5d8f");
+  px(c, 60, 3, 9, 2, "#ffd36b");
+  c.fillStyle = "rgba(255,211,107,.07)";
+  c.beginPath(); c.moveTo(60, 5); c.lineTo(69, 5); c.lineTo(92, 30); c.lineTo(36, 30); c.fill();
+  px(c, 5, 24, 6, 6, "#9c5b3c");
+  px(c, 4, 23, 8, 1, "#b8704c");
+  px(c, 6, 17, 2, 6, "#3fae6a"); px(c, 4, 15, 2, 4, "#2f8f55"); px(c, 9, 16, 2, 5, "#2f8f55"); px(c, 7, 13, 2, 4, "#4cc47a");
+  px(c, 14, 13, 3, 12, "#3b3b52");
+  px(c, 14, 24, 12, 2, "#3b3b52");
+  px(c, 19, 26, 2, 3, "#555");
+  px(c, 15, 29, 10, 1, "#555");
+  const fast = f.task === "quotes" || f.task === "vetter" ? 6 : 4;
+  const tap = Math.floor(t * fast) % 2;
+  px(c, 20, 23, 12, 3, "#2d3047");
+  px(c, 30, 25, 3, 4, "#2d3047");
+  px(c, 30, 29, 5, 1, "#111");
+  px(c, 18, 15, 8, 9, f.shirt);
+  px(c, 19, 8, 7, 7, f.skin);
+  px(c, 19, 7, 7, 3, f.hair);
+  px(c, 19, 7, 3, 6, f.hair);
+  px(c, 24, 11, 1, 1, "#1a1a1a");
+  px(c, 24, 13, 2, 1, "rgba(0,0,0,.25)");
+  px(c, 30, 22, 44, 2, "#8a5a3b");
+  px(c, 30, 24, 44, 1, "#5e3c27");
+  px(c, 31, 25, 2, 5, "#5e3c27");
+  px(c, 71, 25, 2, 5, "#5e3c27");
+  px(c, 41, 8, 20, 13, "#20202c");
+  px(c, 50, 21, 3, 1, "#20202c");
+  px(c, 34, 21, 9, 1, "#cfd3e6");
+  px(c, 23, 17, 9, 2, f.shirt);
+  px(c, 31, 19 + tap, 4, 2, f.skin);
+  px(c, 64, 19, 3, 3, "#ece9ff"); px(c, 67, 20, 1, 1, "#ece9ff");
+  const s = (t * 4) % 6;
+  c.fillStyle = "rgba(255,255,255," + (0.5 - s / 12) + ")";
+  c.fillRect(65 + (Math.floor(s) % 2), 17 - s, 1, 1);
+  drawScreen(c, f.task, t, 42, 9, 18, 11);
+  drawCellProps(c, f.task, t);
+}
+
+// what each worker's screen shows (shared by tower cells)
+function drawScreen(c, task, t, sx, sy, sw, sh) {
+  switch (task) {
+    case "quotes": {
+      px(c, sx, sy, sw, sh, "#0b1420");
+      const off = Math.floor(t * 4);
+      const price = k => Math.round(Math.sin(k * 0.45) * 1.8 + Math.sin(k * 0.13) * 1.6 + ((k * 13) % 5) * 0.35);
+      const first = price(off), lastP = price(off + 15);
+      const lineCol = lastP >= first ? UP : DOWN;
+      for (let j = 0; j < 16; j++) px(c, sx + 1 + j, sy + 5 - price(off + j), 1, 1, lineCol);
+      px(c, sx + 16, sy + 5 - lastP, 1, 1, "#ffffff");
+      for (let i = 0; i < 4; i++) {
+        const x = ((i * 5 - off) % 20 + 20) % 20;
+        if (x < 16) px(c, sx + 1 + x, sy + 9, 3, 1, (i + Math.floor(off / 20)) % 3 ? UP : DOWN);
+      }
+      break;
+    }
+    case "managers": {
+      px(c, sx, sy, sw, sh, "#101830");
+      const off = Math.floor(t * 3);
+      for (let j = 0; j < 16; j++) {
+        const k = off + j, x = sx + 1 + j;
+        const shock = k % 24 === 0;
+        if (shock) px(c, x, sy, 1, sh, "rgba(255,90,110,.45)");
+        px(c, x, sy + 2 + Math.round(1.2 + Math.sin(k * 0.5) * 1.2) + (shock ? 3 : 0), 1, 1, "#4f8cff");
+        px(c, x, sy + 6 + Math.round(1.2 + Math.sin(k * 0.37 + 1) * 1.2) + (shock ? 2 : 0), 1, 1, "#ff8a5b");
+      }
+      break;
+    }
+    case "dcf": {
+      px(c, sx, sy, sw, sh, "#101830");
+      const p = t % 7;
+      const hs = [3, 4, 5, 6, 7];
+      const shown = Math.min(5, Math.floor(p * 2.2) + 1);
+      for (let i = 0; i < shown; i++) {
+        const x = sx + 1 + i * 3, h = hs[i];
+        if (p > 2.5) {
+          const d = Math.max(1, Math.round(h * (1 - 0.12 * (i + 1))));
+          px(c, x, sy + sh - 1 - h, 2, h - d, "#2f3a66");
+          px(c, x, sy + sh - 1 - d, 2, d, "#7cf0c8");
+        } else px(c, x, sy + sh - 1 - h, 2, h, "#7cf0c8");
+      }
+      if (p > 4) px(c, sx + 16, sy + 1, 1, sh - 2, "#ffd36b");
+      px(c, sx + 1, sy + sh - 1, sw - 2, 1, "#4d5a8f");
+      break;
+    }
+    case "vetter": {
+      px(c, sx, sy, sw, sh, "#0d1a14");
+      const p = t % 6;
+      const row = p < 3.5 ? Math.floor(p * 3) % 5 : 2;
+      for (let i = 0; i < 5; i++) {
+        const y = sy + 1 + i * 2;
+        if (i === row) px(c, sx, y, sw, 1, p < 3.5 ? "#2f4a3c" : "#1f6b45");
+        px(c, sx + 1, y, 3, 1, "#9ab0a4");
+        px(c, sx + 5, y, 4 + ((i * 3) % 4), 1, "#5b7a6a");
+      }
+      if (p >= 3.5) [[13, 5], [14, 6], [15, 5], [16, 4]].forEach(([x, y]) => px(c, sx + x, sy + y, 1, 1, UP));
+      break;
+    }
+  }
+}
+function drawCellProps(c, task, t) {
+  if (task === "quotes") {
+    px(c, 72, 4, 21, 5, "#111018");
+    for (let i = 0; i < 5; i++) { const k = Math.floor(t * 0.8) + i; px(c, 73 + i * 4, 5, 2, 1, "#ffd36b"); px(c, 73 + i * 4, 7, 3, 1, (k * 7) % 3 ? UP : DOWN); }
+  } else if (task === "managers") {
+    px(c, 73, 5, 19, 19, "#1b1730"); px(c, 73, 5, 19, 1, "#6b5d8f");
+    for (let i = 0; i < 8; i++) {
+      const g = i < 4, y = 7 + i * 2 + (g ? 0 : 1), w = 4 + Math.round((Math.sin(t * 0.6 + i * 1.9) + 1) * 4);
+      px(c, 75, y, 2, 1, g ? "#4f8cff" : "#ff8a5b"); px(c, 78, y, w, 1, g ? "#9cc0ff" : "#ffc2a6");
+    }
+  } else if (task === "dcf") {
+    px(c, 69, 19, 6, 3, "#3b3b52"); px(c, 70, 19, 4, 1, "#9fe8c8"); px(c, 70 + (Math.floor(t * 4) % 4), 21, 1, 1, "#ffd36b");
+    px(c, 78, 9, 14, 1, "#5e3c27"); px(c, 79, 3, 3, 6, "#4f8cff"); px(c, 82, 4, 3, 5, "#ff8a5b"); px(c, 85, 3, 2, 6, "#ece9ff");
+  } else if (task === "vetter") {
+    const p = t % 6;
+    px(c, 68, 21, 7, 1, "#ffffff"); if (p >= 4) px(c, 70, 21, 3, 1, UP);
+    px(c, 76, 6, 13, 15, "#e8e4f7"); px(c, 81, 5, 3, 2, "#ff5a6e");
+    for (let i = 0; i < 5; i++) px(c, 78, 9 + i * 2, 4 + ((i * 5) % 6), 1, "#6b5d8f");
+  }
+}
+
+// ----- lobby and street -----
+const lobby = document.getElementById("lobby").getContext("2d");
+function drawLobby(t) {
+  const c = lobby;
+  px(c, 0, 0, 128, 30, "#4a3d63");
+  px(c, 0, 26, 128, 4, "#2a2238");
+  px(c, 50, 6, 28, 20, "#6b5d8f");
+  px(c, 52, 8, 11, 18, "#ffe9a8"); px(c, 65, 8, 11, 18, "#ffe9a8");
+  px(c, 61, 15, 1, 4, "#6b5d8f"); px(c, 66, 15, 1, 4, "#6b5d8f");
+  px(c, 50, 3, 28, 3, "#251d40");
+  [8, 28, 86, 106].forEach(x => { px(c, x, 8, 14, 12, "#6b5d8f"); px(c, x + 1, 9, 12, 10, "#ffd36b"); px(c, x + 7, 9, 1, 10, "#6b5d8f"); });
+  const step = Math.floor(t * 1.5) % 2;
+  px(c, 40, 12, 5, 5, "#c68642"); px(c, 39, 11, 7, 2, "#251d40");
+  px(c, 39, 17, 7, 7, "#251d40"); px(c, 41, 18, 1, 5, "#ffd36b");
+  px(c, 40, 24, 2, 2, "#111"); px(c, 43 + step, 24, 2, 2, "#111");
+}
+const street = document.getElementById("street").getContext("2d");
+function drawStreet(t) {
+  const c = street;
+  px(c, 0, 0, 160, 5, "#5c5470");
+  px(c, 0, 5, 160, 17, "#1c1a2b");
+  for (let x = 0; x < 160; x += 12) px(c, x, 13, 6, 1, "#d8c35a");
+  [20, 140].forEach(x => px(c, x, 0, 1, 5, "#6b5d8f"));
+  [{ col: "#ff5a6e", speed: 22, y: 7, dir: 1, off: 0 }, { col: "#4f8cff", speed: 16, y: 15, dir: -1, off: 70 }, { col: "#7cf0c8", speed: 28, y: 7, dir: 1, off: 110 }].forEach(car => {
+    let x = ((t * car.speed + car.off) % 200) - 20;
+    if (car.dir < 0) x = 160 - x;
+    px(c, x, car.y + 1, 14, 4, car.col);
+    px(c, x + 3, car.y - 1, 8, 2, car.col);
+    px(c, x + 4, car.y - 1, 3, 2, "#bfe3ff"); px(c, x + 8, car.y - 1, 2, 2, "#bfe3ff");
+    px(c, x + 2, car.y + 5, 3, 1, "#111"); px(c, x + 9, car.y + 5, 3, 1, "#111");
+    px(c, car.dir > 0 ? x + 14 : x - 1, car.y + 2, 1, 1, "#fff6cf");
+  });
+}
+
+// ----- background skyline -----
+const skyEl = document.getElementById("sky");
+const sky = skyEl.getContext("2d");
+let skyline = [];
+function buildSky() {
+  const W = Math.ceil(innerWidth / 4), H = Math.ceil(innerHeight / 4);
+  skyEl.width = W; skyEl.height = H;
+  const r = rand(42);
+  skyline = [];
+  [{ base: 0.55, col: "#151a3d", win: "#3a3f78" }, { base: 0.68, col: "#0c0f28", win: "#ffd36b" }].forEach(layer => {
+    let x = -2;
+    while (x < W) {
+      const w = 8 + Math.floor(r() * 14), h = Math.floor(H * (1 - layer.base) + r() * H * 0.28);
+      const wins = [];
+      for (let wy = H - h + 3; wy < H - 3; wy += 3) for (let wx = x + 2; wx < x + w - 2; wx += 3) if (r() < 0.35) wins.push([wx, wy, r()]);
+      skyline.push({ x, w, h, col: layer.col, win: layer.win, wins });
+      x += w + Math.floor(r() * 3);
+    }
+  });
+  skyline.stars = Array.from({ length: Math.floor(W * H / 180) }, () => [Math.floor(r() * W), Math.floor(r() * H * 0.6), r()]);
+}
+function drawSky(t) {
+  const W = skyEl.width, H = skyEl.height;
+  const g = sky.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#070a1c"); g.addColorStop(0.7, "#1b1f4a"); g.addColorStop(1, "#33285a");
+  sky.fillStyle = g; sky.fillRect(0, 0, W, H);
+  skyline.stars.forEach(([x, y, k]) => { if (Math.sin(t * 2 + k * 40) > -0.6) px(sky, x, y, 1, 1, k > 0.8 ? "#ffffff" : "#8f93c9"); });
+  disc(sky, W - 22, 14, 4, "#fff6cf"); disc(sky, W - 20, 13, 4, "#070a1c");
+  skyline.forEach(b => {
+    px(sky, b.x, H - b.h, b.w, b.h, b.col);
+    b.wins.forEach(([x, y, k]) => { if (Math.sin(t * 0.3 + k * 90) > -0.85) px(sky, x, y, 1, 1, b.win); });
+  });
+}
+
+// ===== office room =====
+const roomBg = document.getElementById("roomBg").getContext("2d");
+const roomFg = document.getElementById("roomFg").getContext("2d");
+const mons = ["monL", "monC", "monR"].map(id => document.getElementById(id));
+let current = null; // index into FLOORS
+const cityCache = {};
+
+function makeCity(level) {
+  const r = rand(1000 + level * 77);
+  const drop = 1 - (level - 2) * 0.06; // higher floors look down on slightly shorter skylines
+  const layers = [
+    { col: "#1d2254", min: 40, max: 78, win: ["#4b5299", "#6a6fb8"], p: .22 },
+    { col: "#13173d", min: 28, max: 66, win: ["#ffd36b", "#ffe9a8", "#9fd8ff"], p: .28 },
+    { col: "#0b0d27", min: 14, max: 46, win: ["#ffd36b", "#fff6cf", "#ff9e6b"], p: .32 },
+  ];
+  const out = [];
+  layers.forEach(L => {
+    let x = 14;
+    while (x < 306) {
+      const w = 9 + Math.floor(r() * 18);
+      const h = Math.floor((L.min + r() * (L.max - L.min)) * drop);
+      const wins = [];
+      for (let y = 94 - h + 3; y < 92; y += 3) for (let wx = x + 2; wx < x + w - 2; wx += 3) if (r() < L.p) wins.push([wx, y, r(), L.win[Math.floor(r() * L.win.length)]]);
+      const spire = r() < 0.15 ? 4 + Math.floor(r() * 8) : 0;
+      out.push({ x, w, h, col: L.col, wins, spire, blink: r() });
+      x += w + Math.floor(r() * 4) - 1;
+    }
+  });
+  out.stars = Array.from({ length: 70 }, () => [16 + Math.floor(r() * 288), 10 + Math.floor(r() * 40), r()]);
+  return out;
+}
+
+function drawRoomBg(c, f, level, t) {
+  const city = cityCache[level] || (cityCache[level] = makeCity(level));
+  // wall
+  px(c, 0, 0, 320, 180, f.wall);
+  px(c, 0, 0, 320, 4, "rgba(0,0,0,.3)");
+  // window: sky, stars, moon, city
+  const g = c.createLinearGradient(0, 10, 0, 94);
+  g.addColorStop(0, "#060818"); g.addColorStop(0.65, "#1a1d4a"); g.addColorStop(1, "#3a2a62");
+  c.fillStyle = g; c.fillRect(16, 10, 288, 84);
+  city.stars.forEach(([x, y, k]) => { if (Math.sin(t * 1.7 + k * 50) > -0.5) px(c, x, y, 1, 1, k > 0.85 ? "#ffffff" : "#8f93c9"); });
+  disc(c, 266, 20, 6, "#fff6cf"); disc(c, 269, 18, 6, "#070a1c");
+  const planeX = 16 + ((t * 9) % 320);
+  if (planeX < 304 && Math.floor(t * 2) % 2) px(c, planeX, 22, 1, 1, "#ff5a6e");
+  city.forEach(b => {
+    px(c, b.x, 94 - b.h, b.w, b.h, b.col);
+    if (b.spire) {
+      px(c, b.x + (b.w >> 1), 94 - b.h - b.spire, 1, b.spire, b.col);
+      if (Math.sin(t * 3 + b.blink * 9) > 0.2) px(c, b.x + (b.w >> 1), 94 - b.h - b.spire - 1, 1, 1, "#ff5a6e");
+    }
+    b.wins.forEach(([x, y, k, col]) => { if (Math.sin(t * 0.25 + k * 120) > -0.8) px(c, x, y, 1, 1, col); });
+  });
+  // horizon glow and a passing car's lights far below
+  c.fillStyle = "rgba(255,180,120,.08)"; c.fillRect(16, 86, 288, 8);
+  // glass reflections
+  c.fillStyle = "rgba(255,255,255,.04)";
+  c.beginPath(); c.moveTo(40, 10); c.lineTo(70, 10); c.lineTo(30, 94); c.lineTo(16, 94); c.lineTo(16, 60); c.fill();
+  c.beginPath(); c.moveTo(196, 10); c.lineTo(210, 10); c.lineTo(170, 94); c.lineTo(156, 94); c.fill();
+  // frame and mullions
+  px(c, 12, 6, 296, 4, "#6b5d8f"); px(c, 12, 94, 296, 3, "#6b5d8f");
+  px(c, 12, 6, 4, 91, "#6b5d8f"); px(c, 304, 6, 4, 91, "#6b5d8f");
+  [87, 159, 231].forEach(x => px(c, x, 10, 2, 84, "#5a4d7c"));
+  px(c, 8, 97, 304, 3, "#4d4066");
+  // wall below window, baseboard and floor
+  px(c, 0, 100, 320, 50, f.wall);
+  px(c, 0, 146, 320, 4, "rgba(0,0,0,.25)");
+  px(c, 0, 150, 320, 30, "#2a2238");
+  for (let x = 0; x < 320; x += 32) px(c, x, 150, 1, 30, "#231d31");
+  px(c, 0, 150, 320, 1, "#4d4066");
+  // light spill from the monitors on the wall
+  c.fillStyle = "rgba(130,170,255,.07)"; c.fillRect(24, 50, 272, 66);
+  // desk lamp
+  px(c, 36, 112, 14, 3, "#20202c"); px(c, 42, 96, 2, 16, "#3b3b52"); px(c, 36, 92, 14, 5, "#ffd36b");
+  c.fillStyle = "rgba(255,211,107,.10)"; c.beginPath(); c.moveTo(36, 97); c.lineTo(50, 97); c.lineTo(64, 116); c.lineTo(24, 116); c.fill();
+  // monitor stands
+  [[70, 108], [160, 106], [250, 108]].forEach(([cx, by]) => { px(c, cx - 2, by, 4, 115 - by, "#20202c"); px(c, cx - 9, 113, 18, 3, "#20202c"); });
+  // desk
+  px(c, 22, 116, 276, 6, "#8a5a3b");
+  px(c, 22, 116, 276, 1, "#a8734f");
+  px(c, 26, 122, 268, 28, "#5e3c27");
+  px(c, 26, 122, 268, 2, "#4a2f1f");
+  px(c, 40, 128, 60, 16, "#56381f"); px(c, 220, 128, 60, 16, "#56381f");
+  px(c, 68, 135, 6, 2, "#c9a26b"); px(c, 246, 135, 6, 2, "#c9a26b");
+  // plant in the corner
+  px(c, 296, 132, 14, 18, "#9c5b3c"); px(c, 294, 130, 18, 3, "#b8704c");
+  [[298, 112, 3, 18], [303, 106, 3, 24], [307, 114, 3, 16], [294, 116, 3, 10], [310, 118, 3, 8]].forEach(([x, y, w, h], i) => px(c, x, y, w, h, i % 2 ? "#2f8f55" : "#3fae6a"));
+}
+
+function drawWorker(c, f, t) {
+  c.clearRect(0, 0, 320, 180);
+  const look = [0, -1, 0, 1][Math.floor(t / 3.2) % 4];
+  const hx = look * 3;
+  const tap = Math.floor(t * (f.task === "quotes" || f.task === "vetter" ? 7 : 5)) % 2;
+  // keyboard and mouse
+  px(c, 134, 113, 52, 4, "#cfd3e6");
+  for (let k = 0; k < 12; k++) px(c, 137 + k * 4, 114, 2, 1, "#9aa0bd");
+  px(c, 194, 113, 5, 4, "#cfd3e6");
+  // mug with steam
+  px(c, 228, 106, 7, 9, "#ece9ff"); px(c, 235, 108, 2, 4, "#ece9ff"); px(c, 229, 107, 5, 1, "#6b3e1f");
+  for (let i = 0; i < 3; i++) {
+    const s = (t * 5 + i * 3) % 9;
+    c.fillStyle = "rgba(255,255,255," + (0.45 - s / 20) + ")";
+    c.fillRect(230 + ((Math.floor(s) + i) % 3), 104 - s, 1, 1);
+  }
+  drawDeskProp(c, f.task, t);
+  // torso and arms
+  px(c, 140, 110, 40, 22, f.shirt);
+  px(c, 140, 110, 40, 2, "rgba(255,255,255,.15)");
+  px(c, 158, 112, 4, 18, "rgba(0,0,0,.12)");
+  px(c, 134, 110, 8, 9, f.shirt); px(c, 178, 110, 8, 9, f.shirt);
+  px(c, 135, 112 + tap, 6, 3, f.skin); px(c, 179, 112 + (1 - tap), 6, 3, f.skin);
+  // neck and head (back view)
+  px(c, 155 + (hx >> 1), 105, 10, 6, f.skin);
+  px(c, 150 + hx, 96, 2, 6, f.skin); px(c, 168 + hx, 96, 2, 6, f.skin);
+  px(c, 152 + hx, 88, 16, 18, f.hair);
+  px(c, 153 + hx, 87, 14, 1, f.hair);
+  px(c, 155 + hx, 89, 6, 2, "rgba(255,255,255,.14)");
+  // monitor glow on the hair
+  c.fillStyle = "rgba(150,190,255,.18)"; c.fillRect(152 + hx, 88, 16, 3);
+  // chair back in front of the worker
+  px(c, 143, 124, 34, 28, "#33334a");
+  px(c, 144, 123, 32, 1, "#33334a");
+  px(c, 146, 127, 28, 1, "#45455f");
+  px(c, 146, 140, 28, 1, "#45455f");
+  px(c, 158, 152, 4, 10, "#55556b");
+  px(c, 142, 162, 36, 2, "#55556b");
+  [142, 158, 175].forEach(x => px(c, x, 164, 3, 2, "#15151f"));
+}
+
+function drawDeskProp(c, task, t) {
+  if (task === "quotes") {
+    // desk ticker display
+    px(c, 252, 106, 30, 9, "#111018"); px(c, 252, 115, 30, 1, "#20202c");
+    for (let i = 0; i < 6; i++) { const k = Math.floor(t * 1.2) + i; px(c, 254 + i * 5, 108, 3, 1, "#ffd36b"); px(c, 254 + i * 5, 111, 3, 2, (k * 7) % 3 ? UP : DOWN); }
+  } else if (task === "managers") {
+    // stack of fund fact sheets, growth blue and value orange
+    for (let i = 0; i < 8; i++) px(c, 254, 114 - i * 2, 22, 2, i % 2 ? "#ffc2a6" : "#9cc0ff");
+    px(c, 254, 114 - (Math.floor(t * 2) % 8) * 2, 22, 1, "#ffffff");
+  } else if (task === "dcf") {
+    // calculator and a binder of 10-Ks
+    px(c, 252, 104, 16, 12, "#3b3b52"); px(c, 254, 106, 12, 3, "#9fe8c8");
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) px(c, 254 + k * 3, 110 + r * 3, 2, 2, (Math.floor(t * 4) % 8) === r * 4 + k ? "#ffd36b" : "#6b6d8a");
+    px(c, 272, 100, 5, 16, "#4f8cff"); px(c, 277, 102, 5, 14, "#ff8a5b"); px(c, 282, 101, 4, 15, "#ece9ff");
+  } else if (task === "vetter") {
+    // trade ticket that gets stamped, and the playbook binder
+    const p = t % 6;
+    px(c, 250, 111, 18, 4, "#ffffff"); px(c, 252, 112, 10, 1, "#9aa0bd");
+    if (p >= 4) px(c, 262, 111, 5, 3, UP);
+    px(c, 272, 101, 14, 15, "#e46fb0"); px(c, 274, 104, 10, 2, "#ffffff");
+  }
+}
+
+// ----- routing between the tower and the rooms -----
+const towerView = document.getElementById("towerView");
+const roomView = document.getElementById("roomView");
+function showFromHash() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  const idx = FLOORS.findIndex(f => f.id === id);
+  if (idx < 0) {
+    current = null;
+    roomView.hidden = true; towerView.hidden = false;
+    return;
+  }
+  current = idx;
+  const f = FLOORS[idx], host = hostOf(f.url);
+  document.getElementById("roomTitle").innerHTML = `<span>${levelOf(idx)}F</span>`;
+  document.getElementById("roomTitle").append(f.name);
+  const w = document.getElementById("roomWhere");
+  w.textContent = f.where === "public" ? "Public site" : "On this PC";
+  w.classList.toggle("public", f.where === "public");
+  const desc = document.getElementById("roomDesc");
+  desc.textContent = "";
+  const s = document.createElement("strong"); s.textContent = "Click any screen to open " + host + ". ";
+  desc.append(s, f.note);
+  mons.forEach((m, i) => {
+    m.href = f.url;
+    m.setAttribute("aria-label", `Open ${f.name} (${host}) in a new tab`);
+    m.querySelector("img").src = f.screens[i];
+    m.querySelector(".open").textContent = "Open " + f.name + " ↗";
+  });
+  document.getElementById("upBtn").disabled = idx === 0;
+  document.getElementById("downBtn").disabled = idx === FLOORS.length - 1;
+  towerView.hidden = true; roomView.hidden = false;
+  scrollTo(0, 0);
+  renderNow();
+}
+document.getElementById("backBtn").addEventListener("click", () => { history.pushState(null, "", location.pathname + location.search); showFromHash(); });
+document.getElementById("upBtn").addEventListener("click", () => { if (current > 0) location.hash = FLOORS[current - 1].id; });
+document.getElementById("downBtn").addEventListener("click", () => { if (current < FLOORS.length - 1) location.hash = FLOORS[current + 1].id; });
+addEventListener("hashchange", showFromHash);
+
+// ----- loop -----
+let last = 0;
+function renderAt(t) {
+  drawSky(t);
+  if (current === null) {
+    cells.forEach(r => drawCell(r.c, r.f, t + r.phase));
+    drawLobby(t); drawStreet(t);
+  } else {
+    const f = FLOORS[current];
+    drawRoomBg(roomBg, f, levelOf(current), t);
+    drawWorker(roomFg, f, t);
+  }
+}
+function renderNow() { renderAt(reduceMotion ? 4 : performance.now() / 1000); }
+function frame(now) {
+  if (now - last > 80) { last = now; renderAt(now / 1000); }
+  requestAnimationFrame(frame);
+}
+buildSky();
+addEventListener("resize", () => { buildSky(); renderNow(); });
+showFromHash();
+if (reduceMotion) {
+  // one still frame of the tower too, so every floor has a picture
+  cells.forEach(r => drawCell(r.c, r.f, 4 + r.phase)); drawLobby(4); drawStreet(4);
+  renderNow();
+} else requestAnimationFrame(frame);
+</script>
