@@ -106,6 +106,7 @@ html, body { overflow-x: clip; margin: 0; }
 #monL:hover, #monR:hover, #monL:focus-visible, #monR:focus-visible { transform: rotateY(0deg) scale(1.03); }
 #monC:hover, #monC:focus-visible { transform: scale(1.03); }
 /* the little rooftop guy in the skyline */
+#guyLayer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; image-rendering: pixelated; }
 #guyBtn { position: fixed; z-index: 5; background: transparent; border: 0; padding: 0; cursor: pointer; }
 #guyBtn:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #guyHint { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - 32px); background: var(--brick-dark); border: 2px solid var(--accent); color: var(--ink); font-size: .78rem; line-height: 1.5; padding: 8px 14px; text-align: center; }
@@ -134,6 +135,7 @@ html, body { overflow-x: clip; margin: 0; }
 </style>
 
 <canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="guyLayer" aria-hidden="true"></canvas>
 <button id="guyBtn" type="button" aria-label="Take control of the little guy on the rooftop" title="Click me" hidden></button>
 <div id="guyHint" hidden><kbd>&larr; &rarr;</kbd> walk &middot; <kbd>&uarr;</kbd> or <kbd>Space</kbd> jump (press again in the air to double jump) &middot; <kbd>&darr;</kbd> drop down &middot; <kbd>Esc</kbd> or click anywhere to let go</div>
 <main>
@@ -392,6 +394,16 @@ const CARS = [
   { col: "#7cf0c8", speed: 28, lane: 0, off: 170 }, { col: "#ffd36b", speed: 19, lane: 1, off: 260 },
   { col: "#e46fb0", speed: 25, lane: 0, off: 330 },
 ];
+// where every car is at time t, in street-canvas pixels (shared by drawing and the rooftop guy's collisions)
+function carPos(t) {
+  const W = streetEl.width, span = W + 40;
+  return CARS.map(c0 => {
+    const dir = c0.lane ? -1 : 1;
+    let x = ((t * c0.speed + c0.off) % span) - 20;
+    if (dir < 0) x = W - x;
+    return { x, y: c0.lane ? 15 : 7, dir, col: c0.col, speed: c0.speed };
+  });
+}
 function drawStreet(t) {
   const c = street, W = streetEl.width;
   px(c, 0, 0, W, 5, "#5c5470");
@@ -402,11 +414,8 @@ function drawStreet(t) {
   // someone out for a late walk
   const pw = ((t * 6) % (W + 10)) - 5;
   px(c, pw, 0, 2, 2, "#c68642"); px(c, pw, 2, 2, 1, "#4f8cff"); px(c, pw + (Math.floor(t * 4) % 2), 3, 1, 1, "#111");
-  const span = W + 40;
-  CARS.forEach(c0 => {
-    const car = { col: c0.col, y: c0.lane ? 15 : 7, dir: c0.lane ? -1 : 1 };
-    let x = ((t * c0.speed + c0.off) % span) - 20;
-    if (car.dir < 0) x = W - x;
+  carPos(t).forEach(car => {
+    const x = car.x;
     px(c, x, car.y + 1, 14, 4, car.col);
     px(c, x + 3, car.y - 1, 8, 2, car.col);
     px(c, x + 4, car.y - 1, 3, 2, "#bfe3ff"); px(c, x + 8, car.y - 1, 2, 2, "#bfe3ff");
@@ -422,6 +431,7 @@ let skyline = [];
 function buildSky() {
   const W = Math.ceil(innerWidth / 4), H = Math.ceil(innerHeight / 4);
   skyEl.width = W; skyEl.height = H;
+  guyCanvas.width = W; guyCanvas.height = H;
   const r = rand(42);
   skyline = [];
   [{ base: 0.55, col: "#151a3d", win: "#3a3f78" }, { base: 0.68, col: "#0c0f28", win: "#ffd36b" }].forEach(layer => {
@@ -447,46 +457,116 @@ function drawSky(t) {
     px(sky, b.x, H - b.h, b.w, b.h, b.col);
     b.wins.forEach(([x, y, k]) => { if (Math.sin(t * 0.3 + k * 90) > -0.85) px(sky, x, y, 1, 1, b.win); });
   });
-  if (guyEnabled()) drawGuy(sky, t);
 }
 
 // ===== the little rooftop guy: click him, then steer with the arrow keys =====
-const guy = { x: 0, y: 0, vx: 0, vy: 0, onGround: true, jumps: 0, face: -1, active: false, met: false, walkT: 0, dropUntil: 0 };
+const guy = { x: 0, y: 0, vx: 0, vy: 0, onGround: true, jumps: 0, face: -1, active: false, met: false, walkT: 0, dropUntil: 0,
+  surface: null, flying: false, spin: 0, downUntil: 0, safeUntil: 0, lieDir: 1 };
 const keys = { left: false, right: false };
 const guyBtn = document.getElementById("guyBtn");
 const guyHint = document.getElementById("guyHint");
+const guyCanvas = document.getElementById("guyLayer");
+const guyCtx = guyCanvas.getContext("2d");
 const guyEnabled = () => innerWidth >= 760;
+const onHome = () => current === null;
+// the tower is solid: walls on both sides and a roof he can stand on (in sky-canvas pixels)
+function towerBlock() {
+  if (!onHome()) return null;
+  const sx = innerWidth / skyEl.width, sy = innerHeight / skyEl.height;
+  const t = document.querySelector(".tower").getBoundingClientRect();
+  const roof = document.querySelector(".parapet").getBoundingClientRect();
+  return { left: t.left / sx, right: t.right / sx, top: roof.top / sy, bottom: t.bottom / sy };
+}
+// the road is the lowest he can go: he stands on the centre line, where cars in both lanes can reach him.
+// while the road is scrolled below the window, the bottom of the window holds him up so he stays in view.
+function roadY() { return (streetEl.getBoundingClientRect().top + 56) / (innerHeight / skyEl.height); }
+function groundY() { return Math.min(skyEl.height, roadY()); }
+// a car got him: slower cars knock him over, faster ones send him flying
+function hitGuy(car) {
+  if (car.speed >= 24) { guy.flying = true; guy.vx = car.dir * 130; guy.vy = -170; guy.spin = 0; guy.onGround = false; guy.surface = null; }
+  else {
+    guy.downUntil = nowS() + 1.6; guy.safeUntil = nowS() + 2.8; guy.lieDir = car.dir;
+    guy.x = Math.max(0, Math.min(skyEl.width - 4, guy.x + car.dir * 6));
+  }
+}
 function placeGuy() {
-  const W = skyEl.width, H = skyEl.height;
+  const W = skyEl.width, H = skyEl.height, B = towerBlock();
   const front = skyline.filter(b => b.front && b.w >= 8);
-  const b = front.find(b => b.x > W * 0.76 && b.x + b.w < W - 2) || front[front.length - 1];
-  if (!b) return;
-  guy.x = b.x + Math.floor(b.w / 2) - 2; guy.y = H - b.h; guy.vx = guy.vy = 0; guy.onGround = true; guy.jumps = 0;
+  const clear = b => !B || b.x >= B.right + 2 || b.x + b.w <= B.left - 2;
+  const b = front.find(b => b.x > W * 0.76 && b.x + b.w < W - 2 && clear(b)) || front.filter(clear).pop();
+  guy.vx = guy.vy = 0; guy.onGround = true; guy.jumps = 0; guy.flying = false; guy.downUntil = 0;
+  if (b) { guy.x = b.x + Math.floor(b.w / 2) - 2; guy.y = H - b.h; guy.surface = null; }
+  else if (B) { guy.x = (B.left + B.right) / 2 - 2; guy.y = B.top; guy.surface = "tower"; }
 }
 function updateGuy(dt) {
-  if (!guyEnabled()) return;
-  const W = skyEl.width, H = skyEl.height;
+  if (!guyEnabled() || !onHome()) return;
+  const W = skyEl.width, H = skyEl.height, B = towerBlock(), G = groundY();
   dt = Math.min(dt, 0.05);
+  // sent flying: tumble until he's off screen, then start over at the spawn roof
+  if (guy.flying) {
+    guy.x += guy.vx * dt; guy.vy += 300 * dt; guy.y += guy.vy * dt; guy.spin += dt * 14 * Math.sign(guy.vx || 1);
+    if (guy.x < -12 || guy.x > W + 12 || guy.y > H + 30 || guy.y < -60) placeGuy();
+    return;
+  }
+  // ride along when the page scrolls the tower or the road under him
+  if (guy.onGround && guy.surface === "tower" && B) guy.y = B.top;
+  if (guy.onGround && guy.surface === "street") guy.y = G;
+  if (guy.y > G) { guy.y = G; guy.vy = 0; guy.onGround = true; guy.surface = "street"; }
+  if (nowS() < guy.downUntil) return; // knocked over: lie there for a moment
+  // standing on the road when a car comes through
+  if (!reduceMotion && guy.onGround && guy.surface === "street" && roadY() <= H && nowS() > guy.safeUntil) {
+    const ssx = innerWidth / streetEl.width, sx = innerWidth / W;
+    const gl = guy.x * sx, gr = (guy.x + 4) * sx;
+    const car = carPos(nowS()).find(c => (c.x + 14) * ssx > gl && c.x * ssx < gr);
+    if (car) { hitGuy(car); return; }
+  }
+  // walk, but never into or behind the tower
+  const prevX = guy.x;
   guy.vx = guy.active ? (keys.right - keys.left) * 48 : 0;
   if (guy.vx) guy.face = Math.sign(guy.vx);
   guy.x = Math.max(0, Math.min(W - 4, guy.x + guy.vx * dt));
+  const besideTower = () => B && guy.y > B.top + 0.5 && guy.y - 8 < B.bottom && guy.x + 4 > B.left && guy.x < B.right;
+  if (besideTower()) {
+    if (prevX + 4 <= B.left + 0.01) guy.x = B.left - 4;
+    else if (prevX >= B.right - 0.01) guy.x = B.right;
+    else guy.x = (guy.x + 2 < (B.left + B.right) / 2) ? B.left - 4 : B.right; // was inside (e.g. after a resize)
+  }
   if (guy.vx && guy.onGround) guy.walkT += dt;
+  // fall, and land on the highest surface crossed this frame
   const prev = guy.y;
   guy.vy += 300 * dt; guy.y += guy.vy * dt;
   guy.onGround = false;
   if (guy.vy < 0) return;
-  // land on the highest rooftop crossed this frame, or on the street
-  let land = guy.y >= H ? H : null;
+  let land = guy.y >= G ? G : null, surface = land === null ? null : "street";
+  const crossed = (top, l, r) => prev <= top + 0.01 && guy.y >= top && guy.x + 3 >= l && guy.x <= r - 1 && (land === null || top < land);
+  if (B && crossed(B.top, B.left, B.right)) { land = B.top; surface = "tower"; }
   if (nowS() >= guy.dropUntil) for (const b of skyline) {
+    if (B && b.x < B.right && b.x + b.w > B.left) continue; // rooftops hidden behind the tower don't count
     const top = H - b.h;
-    if (prev <= top + 0.01 && guy.y >= top && guy.x + 3 >= b.x && guy.x <= b.x + b.w - 1 && (land === null || top < land)) land = top;
+    if (crossed(top, b.x, b.x + b.w)) { land = top; surface = null; }
   }
-  if (land !== null) { guy.y = land; guy.vy = 0; guy.onGround = true; guy.jumps = 0; }
+  if (land !== null) { guy.y = land; guy.vy = 0; guy.onGround = true; guy.jumps = 0; guy.surface = surface; }
+}
+function drawGuyLayer(t) {
+  guyCtx.clearRect(0, 0, guyCanvas.width, guyCanvas.height);
+  if (guyEnabled() && onHome()) drawGuy(guyCtx, t);
 }
 function drawGuy(c, t) {
   const x = Math.round(guy.x), y = Math.round(guy.y), f = guy.face;
   const step = guy.onGround && guy.vx ? Math.floor(guy.walkT * 10) % 2 : 0;
   const skin = "#f1c27d", hat = "#ffd36b", suit = "#7cf0c8", pants = "#3b3f6b";
+  if (nowS() < guy.downUntil) {
+    // flat on the road, seeing stars (falls the way the car was going)
+    const d = guy.lieDir, hx = d > 0 ? x + 5 : x - 2;
+    px(c, d > 0 ? x + 7 : x - 3, y - 3, 1, 3, hat);
+    px(c, hx, y - 3, 2, 3, skin);
+    px(c, d > 0 ? x + 2 : x, y - 3, 3, 2, suit);
+    px(c, d > 0 ? x - 1 : x + 3, y - 2, 3, 1, pants); px(c, d > 0 ? x - 1 : x + 3, y - 1, 3, 1, pants);
+    for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.1; px(c, hx + 1 + Math.cos(a) * 3, y - 6 + Math.sin(a), 1, 1, hat); }
+    return;
+  }
+  c.save();
+  if (guy.flying) { c.translate(guy.x + 2, guy.y - 4); c.rotate(guy.spin); c.translate(-(guy.x + 2), -(guy.y - 4)); }
   px(c, x, y - 8, 4, 1, hat); px(c, f > 0 ? x : x - 1, y - 7, 5, 1, hat); // hard hat and brim
   px(c, x, y - 6, 4, 2, skin); px(c, f > 0 ? x + 3 : x, y - 6, 1, 1, "#1a1a1a"); // head and eye
   px(c, x, y - 4, 4, 2, suit);
@@ -494,15 +574,14 @@ function drawGuy(c, t) {
   if (!guy.onGround) { px(c, x, y - 2, 1, 1, pants); px(c, x + 3, y - 2, 1, 2, pants); }
   else if (step) { px(c, x + 1, y - 2, 1, 2, pants); px(c, x + 2, y - 2, 1, 2, pants); }
   else { px(c, x, y - 2, 1, 2, pants); px(c, x + 3, y - 2, 1, 2, pants); }
-  if (!guy.met && !guy.active && t % 6 < 1.6) { px(c, x + 1, y - 14, 2, 3, hat); px(c, x + 1, y - 10, 2, 1, hat); } // "!" to invite a click
+  if (!guy.met && !guy.active && !guy.flying && t % 6 < 1.6) { px(c, x + 1, y - 14, 2, 3, hat); px(c, x + 1, y - 10, 2, 1, hat); } // "!" to invite a click
+  c.restore();
 }
 function placeGuyBtn() {
-  if (!guyEnabled()) { guyBtn.hidden = true; return; }
+  if (!guyEnabled() || !onHome()) { guyBtn.hidden = true; return; }
   const sx = innerWidth / skyEl.width, sy = innerHeight / skyEl.height;
   const r = { left: (guy.x - 2) * sx, top: (guy.y - 15) * sy, width: 8 * sx, height: 16 * sy };
-  const content = document.querySelector(current === null ? ".tower" : ".scene").getBoundingClientRect();
-  const covered = r.left < content.right && r.left + r.width > content.left && r.top < content.bottom && r.top + r.height > content.top;
-  guyBtn.hidden = guy.active || covered;
+  guyBtn.hidden = guy.active || r.top + r.height < 0 || r.top > innerHeight;
   Object.assign(guyBtn.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
 }
 function letGo() { guy.active = false; keys.left = keys.right = false; guyHint.hidden = true; }
@@ -521,11 +600,11 @@ addEventListener("keydown", e => {
   e.preventDefault();
   if (e.key === "ArrowLeft") keys.left = true;
   if (e.key === "ArrowRight") keys.right = true;
-  if ((e.key === "ArrowUp" || e.key === " " || e.key === "Spacebar") && !e.repeat) {
-    if (guy.onGround) { guy.vy = -150; guy.jumps = 1; guy.onGround = false; }
-    else if (guy.jumps < 2) { guy.vy = -130; guy.jumps = 2; }
+  if ((e.key === "ArrowUp" || e.key === " " || e.key === "Spacebar") && !e.repeat && !guy.flying && nowS() >= guy.downUntil) {
+    if (guy.onGround) { guy.vy = -160; guy.jumps = 1; guy.onGround = false; guy.surface = null; }
+    else if (guy.jumps < 2) { guy.vy = -145; guy.jumps = 2; }
   }
-  if (e.key === "ArrowDown" && guy.onGround && guy.y < skyEl.height) guy.dropUntil = nowS() + 0.25;
+  if (e.key === "ArrowDown" && guy.onGround && guy.surface === null) guy.dropUntil = nowS() + 0.25; // drop off skyline roofs (the tower roof and street stay solid)
   wake();
 });
 addEventListener("keyup", e => {
@@ -884,10 +963,10 @@ function frame(now) {
   const dt = lastPhys ? (now - lastPhys) / 1000 : 0; lastPhys = now;
   updateGuy(dt);
   if (now - last > 80) { last = now; renderNow(); }
-  else if (guy.active || !guy.onGround) drawSky(now / 1000); // smooth movement while he's being steered
+  drawGuyLayer(now / 1000); // his own layer, in front of the page, redrawn every frame for smooth movement
   placeGuyBtn();
   // with reduced motion the page only animates while a clicked effect plays or the guy is moving
-  if (!reduceMotion || guy.active || !guy.onGround || nowS() < busyUntil()) requestAnimationFrame(frame);
+  if (!reduceMotion || guy.active || !guy.onGround || guy.flying || nowS() < guy.downUntil || nowS() < busyUntil()) requestAnimationFrame(frame);
   else { looping = false; lastPhys = 0; renderNow(); }
 }
 function wake() { if (!looping) { looping = true; requestAnimationFrame(frame); } renderNow(); }
@@ -899,7 +978,9 @@ onClick("hsMoon", t => { if (t - fx.star > 1.1) fx.star = t; });
 onClick("hsLamp", () => { fx.lampOn = !fx.lampOn; });
 sizeStreet();
 buildSky(); placeGuy();
-addEventListener("resize", () => { buildSky(); placeGuy(); sizeStreet(); renderNow(); placeGuyBtn(); });
+addEventListener("resize", () => { buildSky(); sizeStreet(); placeGuy(); renderNow(); drawGuyLayer(nowS()); placeGuyBtn(); });
+addEventListener("scroll", () => { updateGuy(0); drawGuyLayer(nowS()); placeGuyBtn(); }, { passive: true });
+addEventListener("hashchange", () => { letGo(); drawGuyLayer(nowS()); placeGuyBtn(); });
 showFromHash();
 if (reduceMotion) {
   // one still frame of the tower too, so every floor has a picture
