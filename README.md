@@ -1,6 +1,6 @@
-# Patel Co. Tower
+# Patel HQ
 
-A pixel-art office tower. Each floor is one of Patel Co.'s sites: click a floor to enter its office, then click a monitor to open the site.
+A pixel-art office tower. Each floor is one of Patel HQ's sites: click a floor to enter its office, then click a monitor to open the site.
 
 Live at https://cadenypatel.github.io/patel-co/
 
