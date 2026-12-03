@@ -205,6 +205,10 @@ body[data-space] .intro h1 { text-shadow: 0 0 18px rgba(159, 232, 255, .4); }
 <script>
 // ===== Edit this list: one entry per floor, top floor first. =====
 const FLOORS = [
+  { id: "ipo-strategy", name: "IPO Pullback Strategy", desc: "10-year backtest of buying $10B+ IPOs 5% under their IPO price, plus a live forward test from Dec 3, 2026.",
+    url: "https://cadenypatel.github.io/ipo-strategy/", where: "public", task: "ipo", shirt: "#9b7bff", hair: "#3a2414", skin: "#d7a074", wall: "#2e2f55",
+    screens: ["screens/ipo-b.jpg", "screens/ipo-a.jpg", "screens/ipo-c.jpg"],
+    note: "The screens show the site on Dec 3, 2026, the day the forward test started." },
   { id: "covered-call-vetter", name: "Covered Call Vetter", desc: "Scores every expiration on the option chain and picks the strike to sell.",
     url: "http://localhost:8765", where: "local", task: "vetter", face: "trader", shirt: "#e46fb0", hair: "#d9a441", skin: "#ffdbac", wall: "#41304f",
     screens: ["screens/vetter-b.jpg", "screens/vetter-a.jpg", "screens/vetter-c.jpg"],
@@ -258,7 +262,7 @@ const UP = "#5ee08a", DOWN = "#ff5a6e";
 // ----- the building from outside: one row of windows per floor -----
 const WINDOWS = 7, WORK_WINDOW = 3;
 const winX = i => 6 + i * 17; // 7 panes, 14 wide, 3 apart, centred in 128
-const GLOW = { quotes: "#5ee08a", managers: "#4f8cff", dcf: "#7cf0c8", vetter: "#5ee08a" };
+const GLOW = { quotes: "#5ee08a", managers: "#4f8cff", dcf: "#7cf0c8", vetter: "#5ee08a", ipo: "#ffd36b" };
 function glare(c, x, y, w, h) {
   c.fillStyle = "rgba(255,255,255,.08)";
   c.beginPath(); c.moveTo(x + 4, y); c.lineTo(x + 8, y); c.lineTo(x + 2, y + h); c.lineTo(x, y + h); c.lineTo(x, y + h - 4); c.fill();
@@ -1196,6 +1200,14 @@ function drawDeskProp(c, task, t) {
     px(c, 250, 111, 18, 4, "#ffffff"); px(c, 252, 112, 10, 1, "#9aa0bd");
     if (p >= 4) px(c, 262, 111, 5, 3, UP);
     px(c, 272, 101, 14, 15, "#e46fb0"); px(c, 274, 104, 10, 2, "#ffffff");
+  } else if (task === "ipo") {
+    // the opening bell, which rings every few seconds, and a "new listing" ticket
+    const ring = (t % 5) < 0.9, sw = ring ? (Math.floor(t * 12) % 2 ? 1 : -1) : 0;
+    px(c, 256, 114, 16, 2, "#5e3c27"); px(c, 263, 104, 2, 10, "#3b3b52");
+    px(c, 258 + sw, 98, 12, 2, "#ffd36b"); px(c, 257 + sw, 100, 14, 5, "#ffd36b"); px(c, 256 + sw, 105, 16, 2, "#e0a93d");
+    px(c, 263 + sw, 96, 2, 2, "#e0a93d"); px(c, 259 + sw, 100, 2, 3, "#fff2c2");
+    if (ring) { px(c, 252, 97, 2, 1, "#fff6cf"); px(c, 251, 100, 2, 1, "#fff6cf"); px(c, 274, 97, 2, 1, "#fff6cf"); px(c, 275, 100, 2, 1, "#fff6cf"); }
+    px(c, 276, 110, 14, 5, "#ffffff"); px(c, 278, 111, 6, 1, "#9b7bff"); px(c, 278, 113, 9, 1, "#9aa0bd");
   }
 }
 
